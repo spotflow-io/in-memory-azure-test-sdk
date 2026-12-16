@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 using Azure;
 using Azure.Data.Tables;
 
@@ -23,6 +25,8 @@ public class TableClientTests
         public DateTimeOffset? CustomProperty2 { get; set; }
         public long? CustomProperty3 { get; set; }
         public int CustomProperty1 { get; set; }
+        public byte[]? CustomPropertyBytes { get; set; }
+        public BinaryData? CustomPropertyData { get; set; }
     }
 
     [TestMethod]
@@ -148,6 +152,179 @@ public class TableClientTests
         fetchedEntity.GetInt32("TestProperty").Should().Be(42);
         fetchedEntity.ETag.ToString().Should().NotBeNullOrWhiteSpace();
         fetchedEntity.Timestamp.Should().Be(timeProvider.GetUtcNow());
+    }
+
+    [TestMethod]
+    public void AddEntity_Should_Store_A_Snapshot_Of_The_Input()
+    {
+        var timeProvider = new FakeTimeProvider();
+
+        var account = new InMemoryStorageProvider(timeProvider: timeProvider).AddAccount();
+
+        var tableClient = InMemoryTableClient.FromAccount(account, "TestTable");
+
+        tableClient.Create();
+
+        var originalTimestamp = timeProvider.GetUtcNow().AddMinutes(-1);
+        var originalETag = new ETag("original");
+        var entity = new TableEntity("pk", "rk")
+        {
+            ["TestProperty"] = 42,
+            ETag = originalETag,
+            Timestamp = originalTimestamp
+        };
+        var originalValue = entity.GetInt32("TestProperty");
+
+        var addResponse = tableClient.AddEntity(entity);
+        var eTag = addResponse.Headers.ETag;
+
+        eTag.Should().NotBeNull();
+        entity.ETag.Should().Be(originalETag);
+        entity.Timestamp.Should().Be(originalTimestamp);
+
+        entity["TestProperty"] = 43;
+
+        var fetchedEntity = tableClient.GetEntity<TableEntity>(entity.PartitionKey, entity.RowKey).Value;
+
+        fetchedEntity.GetInt32("TestProperty").Should().Be(originalValue);
+        fetchedEntity.ETag.Should().Be(eTag!.Value);
+        fetchedEntity.Timestamp.Should().Be(timeProvider.GetUtcNow());
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "GetEntity")]
+    [DataRow(true, DisplayName = "Query")]
+    public void Read_TableEntity_Should_Return_An_Independent_Snapshot(bool useQuery)
+    {
+        var timeProvider = new FakeTimeProvider();
+
+        var account = new InMemoryStorageProvider(timeProvider: timeProvider).AddAccount();
+
+        var tableClient = InMemoryTableClient.FromAccount(account, "TestTable");
+
+        tableClient.Create();
+
+        var entity = new TableEntity("pk", "rk") { ["TestProperty"] = 42 };
+        var originalValue = entity.GetInt32("TestProperty");
+
+        var addResponse = tableClient.AddEntity(entity);
+        var eTag = addResponse.Headers.ETag;
+
+        eTag.Should().NotBeNull();
+
+        var readEntity = useQuery
+            ? tableClient.Query<TableEntity>().Single()
+            : tableClient.GetEntity<TableEntity>(entity.PartitionKey, entity.RowKey).Value;
+
+        readEntity["TestProperty"] = 43;
+        readEntity.ETag = new ETag("changed");
+        readEntity.Timestamp = timeProvider.GetUtcNow().AddMinutes(1);
+
+        var fetchedEntity = tableClient.GetEntity<TableEntity>(entity.PartitionKey, entity.RowKey).Value;
+
+        fetchedEntity.GetInt32("TestProperty").Should().Be(originalValue);
+        fetchedEntity.ETag.Should().Be(eTag!.Value);
+        fetchedEntity.Timestamp.Should().Be(timeProvider.GetUtcNow());
+    }
+
+    [TestMethod]
+    [DataRow(false, null, DisplayName = "Add TableEntity")]
+    [DataRow(false, TableUpdateMode.Merge, DisplayName = "Merge TableEntity")]
+    [DataRow(false, TableUpdateMode.Replace, DisplayName = "Replace TableEntity")]
+    [DataRow(true, null, DisplayName = "Add typed entity")]
+    public void Write_Should_Copy_Binary_Properties(bool useTypedEntity, TableUpdateMode? updateMode)
+    {
+        var account = new InMemoryStorageProvider().AddAccount();
+
+        var tableClient = InMemoryTableClient.FromAccount(account, "TestTable");
+
+        tableClient.Create();
+
+        var partitionKey = "pk";
+        byte[] bytes = [1, 2];
+        byte[] data = [3, 4];
+        var expectedBytes = bytes.ToArray();
+        var expectedData = data.ToArray();
+        var binaryData = new BinaryData(data, "application/octet-stream");
+
+        ITableEntity entity = useTypedEntity
+            ? new CustomEntity
+            {
+                PartitionKey = partitionKey,
+                RowKey = "rk",
+                CustomPropertyBytes = bytes,
+                CustomPropertyData = binaryData
+            }
+            : new TableEntity(partitionKey, "rk")
+            {
+                [nameof(CustomEntity.CustomPropertyBytes)] = bytes,
+                [nameof(CustomEntity.CustomPropertyData)] = binaryData
+            };
+
+        if (updateMode is { } mode)
+        {
+            tableClient.AddEntity(new TableEntity(entity.PartitionKey, entity.RowKey));
+            tableClient.UpdateEntity(entity, ETag.All, mode);
+        }
+        else
+        {
+            tableClient.AddEntity(entity);
+        }
+
+        bytes[0]++;
+        data[0]++;
+
+        var fetchedEntity = tableClient.GetEntity<CustomEntity>(entity.PartitionKey, entity.RowKey).Value;
+
+        fetchedEntity.CustomPropertyBytes.Should().Equal(expectedBytes);
+        fetchedEntity.CustomPropertyData!.ToArray().Should().Equal(expectedData);
+        fetchedEntity.CustomPropertyData.MediaType.Should().Be(binaryData.MediaType);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "TableEntity")]
+    [DataRow(true, DisplayName = "Typed entity")]
+    public void Read_Should_Copy_Binary_Properties(bool useTypedEntity)
+    {
+        var account = new InMemoryStorageProvider().AddAccount();
+
+        var tableClient = InMemoryTableClient.FromAccount(account, "TestTable");
+
+        tableClient.Create();
+
+        byte[] expectedBytes = [1, 2];
+        byte[] expectedData = [3, 4];
+        var entity = new TableEntity("pk", "rk")
+        {
+            [nameof(CustomEntity.CustomPropertyBytes)] = expectedBytes.ToArray(),
+            [nameof(CustomEntity.CustomPropertyData)] = new BinaryData(expectedData.ToArray())
+        };
+
+        tableClient.AddEntity(entity);
+
+        byte[] bytes;
+        BinaryData data;
+
+        if (useTypedEntity)
+        {
+            var readEntity = tableClient.GetEntity<CustomEntity>(entity.PartitionKey, entity.RowKey).Value;
+            bytes = readEntity.CustomPropertyBytes!;
+            data = readEntity.CustomPropertyData!;
+        }
+        else
+        {
+            var readEntity = tableClient.GetEntity<TableEntity>(entity.PartitionKey, entity.RowKey).Value;
+            bytes = readEntity.GetBinary(nameof(CustomEntity.CustomPropertyBytes));
+            data = readEntity.GetBinaryData(nameof(CustomEntity.CustomPropertyData));
+        }
+
+        bytes[0]++;
+        MemoryMarshal.AsMemory(data.ToMemory()).Span[0]++;
+
+        var fetchedEntity = tableClient.GetEntity<CustomEntity>(entity.PartitionKey, entity.RowKey).Value;
+
+        fetchedEntity.CustomPropertyBytes.Should().Equal(expectedBytes);
+        fetchedEntity.CustomPropertyData!.ToArray().Should().Equal(expectedData);
     }
 
 

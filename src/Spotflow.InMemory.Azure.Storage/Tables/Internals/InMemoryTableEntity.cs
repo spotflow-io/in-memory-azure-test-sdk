@@ -85,7 +85,7 @@ internal class InMemoryTableEntity
     {
         if (typeof(T) == typeof(TableEntity))
         {
-            return (T) (object) _inner;
+            return (T) (object) CopyTableEntity(_inner);
         }
 
         var entity = Activator.CreateInstance<T>();
@@ -96,7 +96,7 @@ internal class InMemoryTableEntity
 
             if (property?.SetMethod is not null)
             {
-                property.SetValue(entity, value);
+                property.SetValue(entity, CopyPropertyValue(value));
             }
         }
 
@@ -126,7 +126,7 @@ internal class InMemoryTableEntity
 
         if (azureTableEntity is TableEntity tableEntity)
         {
-            inner = tableEntity;
+            inner = CopyTableEntity(tableEntity);
         }
         else
         {
@@ -140,16 +140,33 @@ internal class InMemoryTableEntity
                 }
 
                 var value = property.GetValue(azureTableEntity);
-                inner.Add(property.Name, value);
+                inner.Add(property.Name, CopyPropertyValue(value));
             }
-
         }
 
         inner.PartitionKey = azureTableEntity.PartitionKey;
         inner.RowKey = azureTableEntity.RowKey;
 
         return new InMemoryTableEntity(inner);
-
     }
+
+    private static TableEntity CopyTableEntity(TableEntity source)
+    {
+        var copy = new TableEntity();
+
+        foreach (var (key, value) in source)
+        {
+            copy.Add(key, CopyPropertyValue(value));
+        }
+
+        return copy;
+    }
+
+    private static object? CopyPropertyValue(object? value) => value switch
+    {
+        byte[] bytes => (byte[]) bytes.Clone(),
+        BinaryData data => new BinaryData(data.ToArray(), data.MediaType),
+        _ => value
+    };
 }
 
