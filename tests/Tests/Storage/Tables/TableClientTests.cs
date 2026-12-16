@@ -1,5 +1,6 @@
 using Azure;
 using Azure.Data.Tables;
+using Azure.Data.Tables.Models;
 
 using Microsoft.Extensions.Time.Testing;
 
@@ -87,21 +88,26 @@ public class TableClientTests
 
     [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
-    public void GetEntity_For_Non_Existing_Entity_Should_Fail()
+    [DataRow(false, DisplayName = "Missing table")]
+    [DataRow(true, DisplayName = "Missing row")]
+    public void GetEntity_Should_Distinguish_Missing_Table_From_Missing_Row(bool tableExists)
     {
-        var tableClient = ImplementationProvider.GetTableClient();
+        var tableClient = ImplementationProvider.GetTableClient(tableExists ? null : $"t{Guid.NewGuid():N}");
 
         var partitionKey = Guid.NewGuid().ToString();
 
-        tableClient.CreateIfNotExists();
+        if (tableExists)
+        {
+            tableClient.CreateIfNotExists();
+        }
 
         var act = () => tableClient.GetEntity<TableEntity>(partitionKey, "rk");
 
         var exception = act.Should().Throw<RequestFailedException>().Which;
 
         exception.Status.Should().Be(404);
-        exception.ErrorCode.Should().Be("ResourceNotFound");
-
+        var expectedErrorCode = tableExists ? TableErrorCode.ResourceNotFound : TableErrorCode.TableNotFound;
+        exception.ErrorCode.Should().Be(expectedErrorCode.ToString());
     }
 
     [TestMethod]
@@ -475,13 +481,18 @@ public class TableClientTests
 
     [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
-    [DataRow(TableUpdateMode.Replace, DisplayName = "Replace")]
-    [DataRow(TableUpdateMode.Merge, DisplayName = "Merge")]
-    public void UpdateEntity_For_Missing_Entity_Should_Fail(TableUpdateMode updateMode)
+    [DataRow(TableUpdateMode.Replace, false, DisplayName = "Replace in missing table")]
+    [DataRow(TableUpdateMode.Merge, false, DisplayName = "Merge in missing table")]
+    [DataRow(TableUpdateMode.Replace, true, DisplayName = "Replace missing row")]
+    [DataRow(TableUpdateMode.Merge, true, DisplayName = "Merge missing row")]
+    public void UpdateEntity_Should_Distinguish_Missing_Table_From_Missing_Row(TableUpdateMode updateMode, bool tableExists)
     {
-        var tableClient = ImplementationProvider.GetTableClient();
+        var tableClient = ImplementationProvider.GetTableClient(tableExists ? null : $"t{Guid.NewGuid():N}");
 
-        tableClient.CreateIfNotExists();
+        if (tableExists)
+        {
+            tableClient.CreateIfNotExists();
+        }
 
         var partitionKey = Guid.NewGuid().ToString();
 
@@ -491,9 +502,10 @@ public class TableClientTests
 
         var act = () => tableClient.UpdateEntity(entity, entity.ETag, updateMode);
 
-        var exception = act.Should()
-            .Throw<RequestFailedException>()
-            .Where(e => e.Status == 404)
-            .Where(e => e.ErrorCode == "ResourceNotFound");
+        var exception = act.Should().Throw<RequestFailedException>().Which;
+
+        exception.Status.Should().Be(404);
+        var expectedErrorCode = tableExists ? TableErrorCode.ResourceNotFound : TableErrorCode.TableNotFound;
+        exception.ErrorCode.Should().Be(expectedErrorCode.ToString());
     }
 }
