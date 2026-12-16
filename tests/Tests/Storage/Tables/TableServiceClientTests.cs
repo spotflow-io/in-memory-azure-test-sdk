@@ -1,5 +1,6 @@
 using Azure;
 using Azure.Data.Tables;
+using Azure.Data.Tables.Models;
 
 using Spotflow.InMemory.Azure.Storage;
 using Spotflow.InMemory.Azure.Storage.Resources;
@@ -114,8 +115,13 @@ public class TableServiceClientTests
         var act1 = () => serviceClient.DeleteTable("table-1");
         var act2 = () => serviceClient.DeleteTableAsync("table-2");
 
-        act1.Should().Throw<RequestFailedException>().WithMessage("Table 'table-1' not found in account '*'.");
-        await act2.Should().ThrowAsync<RequestFailedException>().WithMessage("Table 'table-2' not found in account '*'.");
+        var syncException = act1.Should().Throw<RequestFailedException>().Which;
+        var asyncException = (await act2.Should().ThrowAsync<RequestFailedException>()).Which;
+
+        syncException.Status.Should().Be(404);
+        syncException.ErrorCode.Should().Be(TableErrorCode.TableNotFound.ToString());
+        asyncException.Status.Should().Be(404);
+        asyncException.ErrorCode.Should().Be(TableErrorCode.TableNotFound.ToString());
     }
 
     private static void AssertClientProperties(InMemoryTableServiceClient client, InMemoryStorageAccount account)
