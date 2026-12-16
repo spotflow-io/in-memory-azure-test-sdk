@@ -92,16 +92,6 @@ public class InMemoryTableServiceClient : TableServiceClient
 
     #region Unsupported
 
-    public override TableAccountSasBuilder GetSasBuilder(TableAccountSasPermissions permissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override TableAccountSasBuilder GetSasBuilder(string rawPermissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
     public override AsyncPageable<TableItem> QueryAsync(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
     {
         throw TableExceptionFactory.MethodNotSupported();
@@ -128,6 +118,16 @@ public class InMemoryTableServiceClient : TableServiceClient
     }
 
     public override Pageable<TableItem> Query(Expression<Func<TableItem, bool>> filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        throw TableExceptionFactory.MethodNotSupported();
+    }
+
+    public override TableAccountSasBuilder GetSasBuilder(TableAccountSasPermissions permissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
+    {
+        throw TableExceptionFactory.MethodNotSupported();
+    }
+
+    public override TableAccountSasBuilder GetSasBuilder(string rawPermissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
     {
         throw TableExceptionFactory.MethodNotSupported();
     }
