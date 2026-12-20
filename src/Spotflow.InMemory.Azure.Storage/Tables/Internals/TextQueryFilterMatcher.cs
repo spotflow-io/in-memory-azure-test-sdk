@@ -68,14 +68,16 @@ internal class TextQueryFilterMatcher
     }
 
 
-    public bool IsMatch(InMemoryTableEntity entity)
+    public bool IsMatch(InMemoryTableEntity entity) => IsMatch(entity.GetPropertyValueOrNull);
+
+    public bool IsMatch(Func<string, object?> getPropertyValue)
     {
         if (_filterExpression is null)
         {
             return true;
         }
 
-        var visitor = new ConditionVisitor(entity, _loggerFactory);
+        var visitor = new ConditionVisitor(getPropertyValue, _loggerFactory);
 
         return _filterExpression.Accept(visitor);
 
@@ -90,7 +92,7 @@ internal class TextQueryFilterMatcher
         BinaryOperatorKind.GreaterThanOrEqual
         ];
 
-    private class ConditionVisitor(InMemoryTableEntity entity, ILoggerFactory loggerFactory) : QueryNodeVisitor<bool>
+    private class ConditionVisitor(Func<string, object?> getPropertyValue, ILoggerFactory loggerFactory) : QueryNodeVisitor<bool>
     {
         private readonly ILogger<ConditionVisitor> _logger = loggerFactory.CreateLogger<ConditionVisitor>();
 
@@ -120,7 +122,7 @@ internal class TextQueryFilterMatcher
             {
                 using var valueLogScope = _logger.BeginScope("Value: {left} {Operator} {right}", nodeIn.Left.Kind, nodeIn.OperatorKind, nodeIn.Right.Kind);
 
-                var valueVisitor = new ValueVisitor(entity);
+                var valueVisitor = new ValueVisitor(getPropertyValue);
 
                 _logger.LogInformation("Visiting left side.");
 
@@ -146,7 +148,7 @@ internal class TextQueryFilterMatcher
         }
     }
 
-    private class ValueVisitor(InMemoryTableEntity entity) : QueryNodeVisitor<InMemoryTableEntityPropertyValue>
+    private class ValueVisitor(Func<string, object?> getPropertyValue) : QueryNodeVisitor<InMemoryTableEntityPropertyValue>
     {
         public override InMemoryTableEntityPropertyValue Visit(ConstantNode nodeIn)
         {
@@ -162,7 +164,7 @@ internal class TextQueryFilterMatcher
         {
             var propertyName = nodeIn.Property.Name;
 
-            var value = entity.GetPropertyValueOrNull(propertyName);
+            var value = getPropertyValue(propertyName);
             return FromObject(propertyName, value);
         }
 
@@ -170,7 +172,7 @@ internal class TextQueryFilterMatcher
         {
             var propertyName = nodeIn.Name;
 
-            var value = entity.GetPropertyValueOrNull(propertyName);
+            var value = getPropertyValue(propertyName);
             return FromObject(propertyName, value);
         }
 
