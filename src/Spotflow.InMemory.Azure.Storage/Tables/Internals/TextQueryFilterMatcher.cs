@@ -70,6 +70,8 @@ internal class TextQueryFilterMatcher
 
     public bool IsMatch(InMemoryTableEntity entity) => IsMatch(entity.GetPropertyValueOrNull);
 
+    public bool IsMatchTableName(string tableName) => IsMatch(propertyName => propertyName == "TableName" ? tableName : null);
+
     public bool IsMatch(Func<string, object?> getPropertyValue)
     {
         if (_filterExpression is null)

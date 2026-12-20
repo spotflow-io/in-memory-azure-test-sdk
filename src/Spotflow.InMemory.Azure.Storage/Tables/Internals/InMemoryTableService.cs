@@ -51,6 +51,14 @@ internal class InMemoryTableService
         }
     }
 
+    public IReadOnlyList<string> GetTableNames()
+    {
+        lock (_tables)
+        {
+            return [.. _tables.Keys];
+        }
+    }
+
     public override string ToString() => Uri.ToString().TrimEnd('/');
 
     public static Uri CreateServiceUriFromAccountName(string accountName, InMemoryStorageProvider provider)
