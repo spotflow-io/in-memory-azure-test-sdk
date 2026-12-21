@@ -16,7 +16,7 @@ internal static class TableExceptionFactory
 
     public static RequestFailedException TableNotFound(string accountName, string tableName)
     {
-        return new(404, $"Table '{tableName}' not found in account '{accountName}'.", TableErrorCode.ResourceNotFound.ToString(), null);
+        return new(404, $"Table '{tableName}' not found in account '{accountName}'.", TableErrorCode.TableNotFound.ToString(), null);
     }
 
     public static RequestFailedException TableAlreadyExists(string accountName, string tableName)
