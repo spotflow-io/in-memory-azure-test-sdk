@@ -439,6 +439,7 @@ Clients are thread-safe.
 | `CreateTable`            |      |
 | `CreateTableIfNotExists` |      |
 | `DeleteTable`            |      |
+| `Query`                  |      |
 
 | Constructor                 | Note                          |
 | --------------------------- | ----------------------------- |

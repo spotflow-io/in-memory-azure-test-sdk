@@ -5,6 +5,7 @@ using Azure.Data.Tables;
 using Azure.Data.Tables.Models;
 using Azure.Data.Tables.Sas;
 
+using Spotflow.InMemory.Azure.Internals;
 using Spotflow.InMemory.Azure.Storage.Resources;
 using Spotflow.InMemory.Azure.Storage.Tables.Internals;
 
@@ -12,6 +13,8 @@ namespace Spotflow.InMemory.Azure.Storage.Tables;
 
 public class InMemoryTableServiceClient : TableServiceClient
 {
+    private const int _defaultMaxPerPage = 1000;
+
     #region Constructors
 
     public InMemoryTableServiceClient(string connectionString, InMemoryStorageProvider provider) : this(connectionString, null, provider) { }
@@ -90,6 +93,75 @@ public class InMemoryTableServiceClient : TableServiceClient
     }
     #endregion
 
+    #region Query
+
+    public override AsyncPageable<TableItem> QueryAsync(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        var matcher = new TextQueryFilterMatcher(filter, Provider.LoggerFactory);
+        var tables = QueryCoreAsync(matcher.IsMatchTableName, cancellationToken).EnsureCompleted();
+        return new InMemoryPageable.YieldingAsync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage);
+    }
+
+    public override Pageable<TableItem> Query(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        var matcher = new TextQueryFilterMatcher(filter, Provider.LoggerFactory);
+        var tables = QueryCoreAsync(matcher.IsMatchTableName, cancellationToken).EnsureCompleted();
+        return new InMemoryPageable.Sync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage);
+    }
+
+    public override AsyncPageable<TableItem> QueryAsync(FormattableString filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        return QueryAsync(CreateQueryFilter(filter), maxPerPage, cancellationToken);
+    }
+
+    public override Pageable<TableItem> Query(FormattableString filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        return Query(CreateQueryFilter(filter), maxPerPage, cancellationToken);
+    }
+
+    public override AsyncPageable<TableItem> QueryAsync(Expression<Func<TableItem, bool>> filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        return QueryAsync(CreateQueryFilter(filter), maxPerPage, cancellationToken);
+    }
+
+    public override Pageable<TableItem> Query(Expression<Func<TableItem, bool>> filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
+    {
+        return Query(CreateQueryFilter(filter), maxPerPage, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<TableItem>> QueryCoreAsync(
+        Func<string, bool> filter, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return GetService().GetTableNames()
+            .Where(matchesFilter)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ThenBy(name => name, StringComparer.Ordinal)
+            .Select(name => TableModelFactory.TableItem(name))
+            .ToList();
+
+        bool matchesFilter(string name)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return filter(name);
+        }
+    }
+
+    private InMemoryTableService GetService()
+    {
+        if (!Provider.TryGetAccount(AccountName, out var account))
+        {
+            throw TableExceptionFactory.TableServiceNotFound(AccountName, Provider);
+        }
+
+        return account.TableService;
+    }
+
+    #endregion
+
     #region Unsupported
 
     public override TableAccountSasBuilder GetSasBuilder(TableAccountSasPermissions permissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
@@ -98,36 +170,6 @@ public class InMemoryTableServiceClient : TableServiceClient
     }
 
     public override TableAccountSasBuilder GetSasBuilder(string rawPermissions, TableAccountSasResourceTypes resourceTypes, DateTimeOffset expiresOn)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override AsyncPageable<TableItem> QueryAsync(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override Pageable<TableItem> Query(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override AsyncPageable<TableItem> QueryAsync(FormattableString filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override Pageable<TableItem> Query(FormattableString filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override AsyncPageable<TableItem> QueryAsync(Expression<Func<TableItem, bool>> filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
-    {
-        throw TableExceptionFactory.MethodNotSupported();
-    }
-
-    public override Pageable<TableItem> Query(Expression<Func<TableItem, bool>> filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
     {
         throw TableExceptionFactory.MethodNotSupported();
     }

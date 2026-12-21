@@ -80,6 +80,19 @@ internal static class ImplementationProvider
         }
     }
 
+    public static TableServiceClient GetTableServiceClient()
+    {
+        if (TryWithAzure(out var config))
+        {
+            return new TableServiceClient(config.TableServiceUri, config.TokenCredential);
+        }
+        else
+        {
+            var account = new InMemoryStorageProvider(disableTestTimeChecks: true).AddAccount();
+            return InMemoryTableServiceClient.FromAccount(account);
+        }
+    }
+
     public static async Task<string> GetStorageConnectionString()
     {
         if (!TryWithAzure(out _, out var provider))
