@@ -137,6 +137,42 @@ public class ServiceBusProcessorTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(16)]
+    [DataRow(128)]
+    public async Task StopProcessingAsync_WithPendingMessageTasks_CanRestart(int maxConcurrentCalls)
+    {
+        var ns = new InMemoryServiceBusProvider().AddNamespace();
+        ns.AddQueue("test-queue");
+        await using var client = InMemoryServiceBusClient.FromNamespace(ns);
+        await using var processor = client.CreateProcessor("test-queue", new ServiceBusProcessorOptions
+        {
+            MaxConcurrentCalls = maxConcurrentCalls
+        });
+        await using var sender = client.CreateSender("test-queue");
+
+        var errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        processor.ProcessMessageAsync += _ => throw new InvalidOperationException("Test exception");
+        processor.ProcessErrorAsync += _ =>
+        {
+            errorHandled.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        for (var i = 0; i < 50; i++)
+        {
+            errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await sender.SendMessagesAsync(Enumerable.Range(0, maxConcurrentCalls).Select(_ => new ServiceBusMessage("Test")));
+            await processor.StartProcessingAsync();
+            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Race shutdown against dispatching the remaining messages and redeliveries.
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            processor.IsProcessing.Should().BeFalse();
+        }
+    }
+
+    [TestMethod]
     public async Task CloseAsync_SetsIsClosedToTrue()
     {
         var ns = new InMemoryServiceBusProvider().AddNamespace();

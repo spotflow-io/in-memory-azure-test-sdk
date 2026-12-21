@@ -246,7 +246,9 @@ public class InMemoryServiceBusProcessor : ServiceBusProcessor
                         Task messageTask;
                         try
                         {
-                            messageTask = Task.Run(() => ProcessSingleMessageAsync(message, cancellationToken), cancellationToken);
+                            // Always run the delegate so its finally block releases the acquired semaphore,
+                            // even if shutdown cancels processing before this task starts.
+                            messageTask = Task.Run(() => ProcessSingleMessageAsync(message, cancellationToken), CancellationToken.None);
                         }
                         catch
                         {
