@@ -66,16 +66,21 @@ public class TableServiceClientTests_Query
 
     [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
-    public void Query_Tables_Should_Return_Names_In_Case_Insensitive_Order()
+    public async Task Query_Tables_Should_Return_Names_In_Case_Insensitive_Order()
     {
         var serviceClient = ImplementationProvider.GetTableServiceClient();
 
         // Ordinal order would put "B" (0x42) before "a" (0x61).
         using var tables = new TestTables(serviceClient, "B", "a");
 
-        var result = serviceClient.Query($"TableName eq '{tables.Name("B")}' or TableName eq '{tables.Name("a")}'");
+        // Use a prefix range to avoid Azure's mixed-case OR filter bug.
+        // https://github.com/spotflow-io/in-memory-azure-test-sdk/issues/86
+        var filter = $"TableName ge '{tables.Prefix}' and TableName lt '{tables.Prefix}z'";
+        var result = serviceClient.Query(filter);
 
         result.Select(t => t.Name).Should().Equal(tables.Name("a"), tables.Name("B"));
+        var asyncNames = await serviceClient.QueryAsync(filter).Select(t => t.Name).ToListAsync();
+        asyncNames.Should().Equal(tables.Name("a"), tables.Name("B"));
     }
 
     [TestMethod]
