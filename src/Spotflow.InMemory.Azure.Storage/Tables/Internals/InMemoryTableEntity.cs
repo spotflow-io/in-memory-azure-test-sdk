@@ -140,7 +140,11 @@ internal class InMemoryTableEntity
                 }
 
                 var value = property.GetValue(azureTableEntity);
-                inner.Add(property.Name, CopyPropertyValue(value));
+
+                if (value is not null)
+                {
+                    inner.Add(property.Name, CopyPropertyValue(value));
+                }
             }
         }
 
@@ -156,7 +160,10 @@ internal class InMemoryTableEntity
 
         foreach (var (key, value) in source)
         {
-            copy.Add(key, CopyPropertyValue(value));
+            if (value is not null)
+            {
+                copy.Add(key, CopyPropertyValue(value));
+            }
         }
 
         return copy;

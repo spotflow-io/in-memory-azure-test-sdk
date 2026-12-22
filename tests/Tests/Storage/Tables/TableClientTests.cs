@@ -437,6 +437,69 @@ public class TableClientTests
 
     [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
+    [DataRow(false, false, DisplayName = "Update TableEntity")]
+    [DataRow(true, false, DisplayName = "Upsert TableEntity")]
+    [DataRow(false, true, DisplayName = "Update typed entity")]
+    public void Merge_With_Null_Property_Should_Keep_Existing_Value(bool isUpsert, bool useTypedEntity)
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKey = Guid.NewGuid().ToString();
+
+        tableClient.AddEntity(new TableEntity(partitionKey, "rk") { ["CustomProperty1"] = 11, ["CustomProperty3"] = 13L });
+
+        ITableEntity entity = useTypedEntity
+            ? new CustomEntity { PartitionKey = partitionKey, RowKey = "rk", CustomProperty1 = 21, CustomProperty3 = null }
+            : new TableEntity(partitionKey, "rk") { ["CustomProperty1"] = 21, ["CustomProperty3"] = null };
+
+        if (isUpsert)
+        {
+            tableClient.UpsertEntity(entity, TableUpdateMode.Merge);
+        }
+        else
+        {
+            tableClient.UpdateEntity(entity, ETag.All, TableUpdateMode.Merge);
+        }
+
+        var fetchedEntity = tableClient.GetEntity<TableEntity>(partitionKey, "rk").Value;
+
+        fetchedEntity.GetInt32("CustomProperty1").Should().Be(21);
+        fetchedEntity.GetInt64("CustomProperty3").Should().Be(13);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    [DataRow(false, DisplayName = "Add")]
+    [DataRow(true, DisplayName = "Replace")]
+    public void Null_Property_Should_Not_Be_Stored(bool replaceExisting)
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKey = Guid.NewGuid().ToString();
+
+        var entity = new TableEntity(partitionKey, "rk") { ["TestProperty"] = null };
+
+        if (replaceExisting)
+        {
+            tableClient.AddEntity(new TableEntity(partitionKey, "rk") { ["TestProperty"] = 42 });
+            tableClient.UpdateEntity(entity, ETag.All, TableUpdateMode.Replace);
+        }
+        else
+        {
+            tableClient.AddEntity(entity);
+        }
+
+        var fetchedEntity = tableClient.GetEntity<TableEntity>(partitionKey, "rk").Value;
+
+        fetchedEntity.ContainsKey("TestProperty").Should().BeFalse();
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
     public void Upsert_Existing_Entity_With_Replace_ShouldSucceed()
     {
         var tableClient = ImplementationProvider.GetTableClient();
