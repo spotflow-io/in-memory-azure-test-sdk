@@ -46,6 +46,11 @@ public class TableClientTests_Query
     [DataRow("PartitionKey eq '{prefix}_A' and RowKey ge 'rk1' and RowKey lt 'rk3'", 2, DisplayName = "Range query with RowKey range condition.")]
     [DataRow("PartitionKey eq '{prefix}_B' and customProperty4 eq guid'7d8a1f3e-4b2c-4d5e-8f6a-9b0c1d2e3f4a'", 1, DisplayName = "Range query on custom guid property.")]
     [DataRow("PartitionKey eq '{prefix}_A' and customProperty5 eq datetime'2024-06-15T12:00:00Z'", 1, DisplayName = "Range query on custom datetime property.")]
+    [DataRow("PartitionKey eq '{prefix}_A' and customProperty1 ne 'other'", 1, DisplayName = "Range query with NE skips missing property.")]
+    [DataRow("PartitionKey eq '{prefix}_A' and not (customProperty1 eq 'test')", 1, DisplayName = "Range query with NOT includes missing property.")]
+    [DataRow("PartitionKey eq '{prefix}_B' and customProperty6 eq X'0A0B'", 1, DisplayName = "Range query on custom binary property.")]
+    [DataRow("PartitionKey eq '{prefix}_B' and customProperty6 eq binary'0A0B'", 1, DisplayName = "Range query on custom binary property with long prefix.")]
+    [DataRow("PartitionKey eq '{prefix}_A' and (customProperty1 eq 'guid' or customProperty1 eq 'test')", 1, DisplayName = "Range query with string ending like a typed literal prefix.")]
     public void Query_Entities_With_String_Should_Succeed(string query, int numberOfResults)
     {
         var tableClient = ImplementationProvider.GetTableClient();
@@ -56,7 +61,7 @@ public class TableClientTests_Query
 
         tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk1") { ["customProperty1"] = "test", ["customProperty5"] = new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero) });
         tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk2") { ["customProperty2"] = 42 });
-        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_B", "rk1") { ["customProperty3"] = 42.42d, ["customProperty4"] = new Guid("7d8a1f3e-4b2c-4d5e-8f6a-9b0c1d2e3f4a") });
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_B", "rk1") { ["customProperty3"] = 42.42d, ["customProperty4"] = new Guid("7d8a1f3e-4b2c-4d5e-8f6a-9b0c1d2e3f4a"), ["customProperty6"] = new byte[] { 0x0A, 0x0B } });
 
         var prefixedQuery = query.Replace("{prefix}", partitionKeyPrefix);
 
@@ -87,6 +92,9 @@ public class TableClientTests_Query
         var equal_success = matcher("customProperty eq '2024-04-12'");
         var equal_fail = matcher("customProperty eq '2024-04-11'");
         var equal_undefined = matcher("customProperty eq 20240412");
+        var notEqual_success = matcher("customProperty ne '2024-04-11'");
+        var notEqual_fail = matcher("customProperty ne '2024-04-12'");
+        var notEqual_differentType = matcher("customProperty ne 20240412");
 
         lessThan_success.IsMatch(entity).Should().BeTrue();
         lessThan_fail.IsMatch(entity).Should().BeFalse();
@@ -103,6 +111,9 @@ public class TableClientTests_Query
         equal_success.IsMatch(entity).Should().BeTrue();
         equal_fail.IsMatch(entity).Should().BeFalse();
         equal_undefined.IsMatch(entity).Should().BeFalse();
+        notEqual_success.IsMatch(entity).Should().BeTrue();
+        notEqual_fail.IsMatch(entity).Should().BeFalse();
+        notEqual_differentType.IsMatch(entity).Should().BeTrue();
     }
 
 
@@ -258,5 +269,42 @@ public class TableClientTests_Query
         equal_success.IsMatch(entity).Should().BeTrue();
         equal_fail.IsMatch(entity).Should().BeFalse();
         equal_undefined.IsMatch(entity).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Query_Matcher_Operators_For_Binary_Should_Be_Correct()
+    {
+        var value = new byte[] { 0x0A, 0x0B };
+        var entity = InMemoryTableEntity.CreateNew(new TableEntity("pk", "rk") { ["customProperty"] = value, ["binaryDataProperty"] = new BinaryData(value) }, TimeProvider.System);
+
+        static TextQueryFilterMatcher matcher(string query) => new(query, NullLoggerFactory.Instance);
+
+        var lessThan_success = matcher("customProperty lt X'0B'");
+        var lessThan_fail = matcher("customProperty lt X'0A0B'");
+        var lessThanOrEqual_success = matcher("customProperty le X'0A0B'");
+        var lessThanOrEqual_fail = matcher("customProperty le X'0A'");
+        var greaterThan_success = matcher("customProperty gt X'0A'");
+        var greaterThan_fail = matcher("customProperty gt X'0A0B'");
+        var greaterThanOrEqual_success = matcher("customProperty ge X'0A0B'");
+        var greaterThanOrEqual_fail = matcher("customProperty ge X'0B'");
+        var equal_success = matcher("customProperty eq X'0A0B'");
+        var equal_fail = matcher("customProperty eq X'0A'");
+        var equal_undefined = matcher("customProperty eq '0A0B'");
+        var equal_binaryData = matcher("binaryDataProperty eq X'0A0B'");
+        var equal_malformed = () => matcher("customProperty eq binary'Cgs='");
+
+        lessThan_success.IsMatch(entity).Should().BeTrue();
+        lessThan_fail.IsMatch(entity).Should().BeFalse();
+        lessThanOrEqual_success.IsMatch(entity).Should().BeTrue();
+        lessThanOrEqual_fail.IsMatch(entity).Should().BeFalse();
+        greaterThan_success.IsMatch(entity).Should().BeTrue();
+        greaterThan_fail.IsMatch(entity).Should().BeFalse();
+        greaterThanOrEqual_success.IsMatch(entity).Should().BeTrue();
+        greaterThanOrEqual_fail.IsMatch(entity).Should().BeFalse();
+        equal_success.IsMatch(entity).Should().BeTrue();
+        equal_fail.IsMatch(entity).Should().BeFalse();
+        equal_undefined.IsMatch(entity).Should().BeFalse();
+        equal_binaryData.IsMatch(entity).Should().BeTrue();
+        equal_malformed.Should().Throw<Microsoft.OData.ODataException>();
     }
 }

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.OData;
 using Microsoft.OData.Edm;
 using Microsoft.OData.ModelBuilder;
 using Microsoft.OData.UriParser;
@@ -14,10 +15,12 @@ internal class TextQueryFilterMatcher
     private static readonly IEdmModel _edmModel;
     private static readonly string _defaultEntitySetName;
 
-    // Azure Table Storage uses OData v3-style typed literals: guid'...' and datetime'...'
-    // The OData v4 parser (Microsoft.OData.UriParser) expects raw UUID and ISO 8601 literals instead.
-    private static readonly Regex _guidLiteralPattern = new(@"\bguid'([^']+)'", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex _dateTimeLiteralPattern = new(@"\bdatetime'([^']+)'", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Azure Table Storage uses OData v3-style typed literals: guid'...', datetime'...', and hexadecimal X'...' or binary'...'
+    // The OData v4 parser (Microsoft.OData.UriParser) expects raw UUID, raw ISO 8601 and base64 binary'...' literals instead.
+    // Quoted strings are matched first so that their content is never mistaken for a typed literal.
+    private static readonly Regex _literalPattern = new(
+        @"'(?:[^']|'')*'|\b(?:guid|datetime)'(?<raw>[^']+)'|\b(?:X|binary)'(?:(?<hex>(?:[0-9A-F]{2})*)|[^']*)'",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly SingleValueNode? _filterExpression;
     private readonly ILoggerFactory _loggerFactory;
@@ -35,14 +38,26 @@ internal class TextQueryFilterMatcher
         _edmModel = builder.GetEdmModel();
     }
 
-    private static string NormalizeFilter(string filter)
+    private static string NormalizeFilter(string filter) => _literalPattern.Replace(filter, match =>
     {
-        // Convert guid'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' → xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-        filter = _guidLiteralPattern.Replace(filter, "$1");
-        // Convert datetime'2024-06-15T12:00:00Z' → 2024-06-15T12:00:00Z
-        filter = _dateTimeLiteralPattern.Replace(filter, "$1");
-        return filter;
-    }
+        if (match.Value.StartsWith('\''))
+        {
+            return match.Value;
+        }
+
+        if (match.Groups["raw"].Success)
+        {
+            return match.Groups["raw"].Value;
+        }
+
+        if (match.Groups["hex"].Success)
+        {
+            return $"binary'{Convert.ToBase64String(Convert.FromHexString(match.Groups["hex"].Value))}'";
+        }
+
+        // The parser would read the content of a malformed binary'...' literal as base64.
+        throw new ODataException($"Invalid binary literal: {match.Value}.");
+    });
 
     public TextQueryFilterMatcher(string? filter, ILoggerFactory loggerFactory)
     {
@@ -88,6 +103,7 @@ internal class TextQueryFilterMatcher
     private static readonly BinaryOperatorKind[] _logicalOperators = [BinaryOperatorKind.Or, BinaryOperatorKind.And];
     private static readonly BinaryOperatorKind[] _comparisonOperators = [
         BinaryOperatorKind.Equal,
+        BinaryOperatorKind.NotEqual,
         BinaryOperatorKind.LessThan,
         BinaryOperatorKind.LessThanOrEqual,
         BinaryOperatorKind.GreaterThan,
@@ -137,6 +153,9 @@ internal class TextQueryFilterMatcher
                 return nodeIn.OperatorKind switch
                 {
                     BinaryOperatorKind.Equal => left.IsEqual(right),
+                    BinaryOperatorKind.NotEqual => left is not InMemoryTableEntityPropertyValue.None
+                        && right is not InMemoryTableEntityPropertyValue.None
+                        && !left.IsEqual(right),
                     BinaryOperatorKind.LessThan => left.IsLessThan(right),
                     BinaryOperatorKind.LessThanOrEqual => left.IsLessThanOrEqual(right),
                     BinaryOperatorKind.GreaterThan => left.IsGreaterThan(right),
@@ -147,6 +166,15 @@ internal class TextQueryFilterMatcher
 
             throw new InvalidOperationException($"Unexpected operator: {nodeIn.OperatorKind}.");
 
+        }
+
+        public override bool Visit(UnaryOperatorNode nodeIn)
+        {
+            return nodeIn.OperatorKind switch
+            {
+                UnaryOperatorKind.Not => !nodeIn.Operand.Accept(this),
+                _ => throw new InvalidOperationException($"Unexpected operator: {nodeIn.OperatorKind}.")
+            };
         }
     }
 
@@ -291,6 +319,25 @@ internal class TextQueryFilterMatcher
             }
         }
 
+        public record BinaryValue(ReadOnlyMemory<byte> Value) : InMemoryTableEntityPropertyValue
+        {
+            public override bool IsEqual(InMemoryTableEntityPropertyValue other) => Compare(other) == 0;
+            public override bool IsGreaterThan(InMemoryTableEntityPropertyValue other) => Compare(other) > 0;
+            public override bool IsGreaterThanOrEqual(InMemoryTableEntityPropertyValue other) => Compare(other) >= 0;
+            public override bool IsLessThan(InMemoryTableEntityPropertyValue other) => Compare(other) < 0;
+            public override bool IsLessThanOrEqual(InMemoryTableEntityPropertyValue other) => Compare(other) <= 0;
+
+            private int? Compare(InMemoryTableEntityPropertyValue other)
+            {
+                if (other is not BinaryValue otherBinary)
+                {
+                    return null;
+                }
+
+                return Value.Span.SequenceCompareTo(otherBinary.Value.Span);
+            }
+        }
+
         public record DateTimeOffsetValue(DateTimeOffset Value) : InMemoryTableEntityPropertyValue
         {
             public override bool IsGreaterThan(InMemoryTableEntityPropertyValue other) => Compare(other) > 0;
@@ -350,6 +397,8 @@ internal class TextQueryFilterMatcher
                 float v => new Double(v),
                 bool v => new Boolean(v),
                 Guid v => new GuidValue(v),
+                byte[] v => new BinaryValue(v),
+                BinaryData v => new BinaryValue(v.ToMemory()),
                 DateTimeOffset v => new DateTimeOffsetValue(v),
                 _ => null
             };
