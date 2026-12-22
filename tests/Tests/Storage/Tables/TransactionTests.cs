@@ -41,6 +41,30 @@ public class TransactionTests
 
     [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
+    [DataRow(TableTransactionActionType.UpdateMerge, DisplayName = "UpdateMerge")]
+    [DataRow(TableTransactionActionType.UpsertMerge, DisplayName = "UpsertMerge")]
+    public void Transaction_Merge_With_Null_Property_Should_Keep_Existing_Value(TableTransactionActionType actionType)
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKey = Guid.NewGuid().ToString();
+
+        tableClient.AddEntity(new TableEntity(partitionKey, "rk") { ["value"] = 1 });
+
+        var transaction = new TableTransactionAction[]
+        {
+            new(actionType, new TableEntity(partitionKey, "rk") { ["value"] = null }, actionType is TableTransactionActionType.UpdateMerge ? ETag.All : default),
+        };
+
+        tableClient.SubmitTransaction(transaction);
+
+        tableClient.GetEntity<TableEntity>(partitionKey, "rk").Value.GetInt32("value").Should().Be(1);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
     [DataRow(TableTransactionActionType.UpsertReplace, DisplayName = "UpsertReplace")]
     [DataRow(TableTransactionActionType.UpsertMerge, DisplayName = "UpsertMerge")]
     public void Transaction_Upsert_With_Non_Matching_ETag_Should_Succeed(TableTransactionActionType actionType)
