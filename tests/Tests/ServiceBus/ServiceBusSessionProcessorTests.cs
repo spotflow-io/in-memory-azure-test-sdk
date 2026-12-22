@@ -243,6 +243,84 @@ public class ServiceBusSessionProcessorTests
         processor.IsProcessing.Should().BeFalse();
     }
 
+    [TestMethod]
+    [DataRow(1, 1)]
+    [DataRow(1, 16)]
+    [DataRow(16, 1)]
+    [DataRow(4, 16)]
+    public async Task StopProcessingAsync_WithPendingTasks_ReleasesSessionsAndCanRestart(int maxConcurrentSessions, int maxConcurrentCallsPerSession)
+    {
+        const string testQueue = "test-queue";
+        var ns = new InMemoryServiceBusProvider().AddNamespace();
+        ns.AddQueue(testQueue, new InMemoryServiceBusQueueOptions { EnableSessions = true });
+        await using var client = InMemoryServiceBusClient.FromNamespace(ns);
+        await using var processor = client.CreateSessionProcessor(testQueue, new ServiceBusSessionProcessorOptions
+        {
+            MaxConcurrentSessions = maxConcurrentSessions,
+            MaxConcurrentCallsPerSession = maxConcurrentCallsPerSession
+        });
+        await using var sender = client.CreateSender(testQueue);
+
+        var sessionIds = Enumerable.Range(0, maxConcurrentSessions).Select(i => $"session-{i}").ToArray();
+        var expectedException = new InvalidOperationException("Test exception");
+        var errors = new ConcurrentBag<Exception>();
+        var errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        processor.ProcessMessageAsync += _ => throw expectedException;
+        processor.ProcessErrorAsync += args =>
+        {
+            errors.Add(args.Exception);
+            errorHandled.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        for (var i = 0; i < 50; i++)
+        {
+            errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            errors.Clear();
+            var messages = sessionIds.SelectMany(sessionId => Enumerable.Range(0, maxConcurrentCallsPerSession)
+                .Select(_ => new ServiceBusMessage("Test") { SessionId = sessionId }));
+            await sender.SendMessagesAsync(messages);
+            await processor.StartProcessingAsync();
+            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Race shutdown against queued sessions, message callbacks, and redeliveries.
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            processor.IsProcessing.Should().BeFalse();
+            errors.Should().OnlyContain(ex => ReferenceEquals(ex, expectedException));
+
+            foreach (var sessionId in sessionIds)
+            {
+                await using var receiver = await client.AcceptSessionAsync(testQueue, sessionId);
+            }
+        }
+
+        // A restart must retain every session slot, not just enough capacity for one callback.
+        var sessionsStarted = 0;
+        var allSessionsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSessions = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        processor.SessionInitializingAsync += async _ =>
+        {
+            if (Interlocked.Increment(ref sessionsStarted) == maxConcurrentSessions)
+            {
+                allSessionsStarted.TrySetResult();
+            }
+            await releaseSessions.Task;
+        };
+
+        try
+        {
+            await processor.StartProcessingAsync();
+            await allSessionsStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            releaseSessions.TrySetResult();
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        processor.IsProcessing.Should().BeFalse();
+        errors.Should().OnlyContain(ex => ReferenceEquals(ex, expectedException));
+    }
+
     #endregion
 
     #region Session Processing Tests
@@ -256,7 +334,7 @@ public class ServiceBusSessionProcessorTests
         await using var client = InMemoryServiceBusClient.FromNamespace(ns);
         await using var processor = client.CreateSessionProcessor(testQueue);
 
-        var errorHandled = false;
+        var errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var expectedException = new InvalidOperationException("Test exception");
 
         processor.SessionInitializingAsync += _ => Task.CompletedTask;
@@ -266,9 +344,9 @@ public class ServiceBusSessionProcessorTests
 
         processor.ProcessErrorAsync += args =>
         {
-            errorHandled = true;
             args.Exception.Should().BeOfType<InvalidOperationException>();
             args.Exception.Message.Should().Be(expectedException.Message);
+            errorHandled.TrySetResult();
             return Task.CompletedTask;
         };
 
@@ -277,10 +355,8 @@ public class ServiceBusSessionProcessorTests
         var message = new ServiceBusMessage(BinaryData.FromString("test message")) { SessionId = "session1" };
         await sender.SendMessageAsync(message);
         await processor.StartProcessingAsync();
-        await Task.Delay(1000);
+        await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await processor.StopProcessingAsync();
-
-        errorHandled.Should().BeTrue();
 
     }
 
