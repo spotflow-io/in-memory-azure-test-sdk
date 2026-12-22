@@ -172,11 +172,20 @@ public class InMemoryServiceBusSessionProcessor : ServiceBusSessionProcessor
                     var acquired = await _sessionConcurrencySemaphore.WaitAsync(waitTimeout, cancellationToken);
                     if (acquired)
                     {
+                        var sessionTaskStarted = false;
+                        InMemoryServiceBusSessionReceiver? sessionReceiver = null;
                         try
                         {
-                            var sessionReceiver = await TryAcceptNextSessionAsync(activeSessions, cancellationToken);
+                            sessionReceiver = await TryAcceptNextSessionAsync(activeSessions, cancellationToken);
                             if (sessionReceiver != null)
                             {
+                                // The previous receiver can release its lock before its task completes.
+                                if (activeSessions.TryRemove(sessionReceiver.SessionId, out var previousTask))
+                                {
+                                    await previousTask;
+                                }
+
+                                // Always run the delegate so shutdown cannot skip receiver disposal and semaphore release.
                                 var sessionTask = Task.Run(async () =>
                                 {
                                     try
@@ -187,22 +196,28 @@ public class InMemoryServiceBusSessionProcessor : ServiceBusSessionProcessor
                                     {
                                         _sessionConcurrencySemaphore.Release();
                                     }
-                                }, cancellationToken);
+                                }, CancellationToken.None);
+                                sessionTaskStarted = true;
 
-                                if (!activeSessions.TryAdd(sessionReceiver.SessionId, sessionTask))
-                                {
-                                    await sessionReceiver.DisposeAsync();
-                                    throw new InvalidOperationException($"Failed to add session {sessionReceiver.SessionId} to active sessions.");
-                                }
-                            }
-                            else
-                            {
-                                _sessionConcurrencySemaphore.Release();
+                                activeSessions[sessionReceiver.SessionId] = sessionTask;
                             }
                         }
-                        catch (Exception)
+                        finally
                         {
-                            throw;
+                            if (!sessionTaskStarted)
+                            {
+                                try
+                                {
+                                    if (sessionReceiver != null)
+                                    {
+                                        await sessionReceiver.DisposeAsync();
+                                    }
+                                }
+                                finally
+                                {
+                                    _sessionConcurrencySemaphore.Release();
+                                }
+                            }
                         }
                     }
                 }
@@ -336,6 +351,7 @@ public class InMemoryServiceBusSessionProcessor : ServiceBusSessionProcessor
         SemaphoreSlim semaphore,
         CancellationToken cancellationToken)
     {
+        // The acquired semaphore must be released even if shutdown starts before this task runs.
         return Task.Run(async () =>
         {
             try
@@ -346,7 +362,7 @@ public class InMemoryServiceBusSessionProcessor : ServiceBusSessionProcessor
             {
                 semaphore.Release();
             }
-        }, cancellationToken);
+        }, CancellationToken.None);
     }
 
     private async Task ProcessingSingleSessionMessageAsync(
