@@ -149,6 +149,14 @@ public class TableServiceClientTests_Query
         resumedSyncPage.Values.Select(table => table.Name).Should().Equal(thirdName);
         resumedAsyncPage.Values.Select(table => table.Name).Should().Equal(thirdName);
 
+        client.DeleteTable(start);
+        var pageAfterDelete = client.Query(textFilter, maxPerPage).AsPages(syncPages[0].ContinuationToken).Single();
+        pageAfterDelete.Values.Select(table => table.Name).Should().Equal(thirdName);
+
+        // Azure compares tokens it did not issue as raw, case-insensitive names.
+        var rawTokenPage = client.Query(textFilter, maxPerPage).AsPages(thirdName.ToUpperInvariant()).Single();
+        rawTokenPage.Values.Select(table => table.Name).Should().Equal(thirdName);
+
         void assertPages(IReadOnlyList<Page<TableItem>> pages)
         {
             pages.Should().HaveCount(2);

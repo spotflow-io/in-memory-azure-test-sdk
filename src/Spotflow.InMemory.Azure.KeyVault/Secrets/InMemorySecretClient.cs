@@ -142,13 +142,13 @@ public class InMemorySecretClient(Uri vaultUri, InMemoryKeyVaultProvider provide
     {
         var items = GetPropertiesOfSecretsCore();
 
-        return new InMemoryPageable.Sync<SecretProperties>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.Sync<SecretProperties>(items, _defaultMaxPageSize, SecretPaging.Instance);
     }
 
     public override AsyncPageable<SecretProperties> GetPropertiesOfSecretsAsync(CancellationToken cancellationToken = default)
     {
         var items = GetPropertiesOfSecretsCore();
-        return new InMemoryPageable.YieldingAsync<SecretProperties>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.YieldingAsync<SecretProperties>(items, _defaultMaxPageSize, SecretPaging.Instance);
     }
 
     private IReadOnlyList<SecretProperties> GetPropertiesOfSecretsCore()
@@ -170,13 +170,13 @@ public class InMemorySecretClient(Uri vaultUri, InMemoryKeyVaultProvider provide
     public override AsyncPageable<SecretProperties> GetPropertiesOfSecretVersionsAsync(string name, CancellationToken cancellationToken = default)
     {
         var items = GetPropertiesOfSecretVersionsCoreAsync(name);
-        return new InMemoryPageable.YieldingAsync<SecretProperties>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.YieldingAsync<SecretProperties>(items, _defaultMaxPageSize, SecretVersionPaging.Instance);
     }
 
     public override Pageable<SecretProperties> GetPropertiesOfSecretVersions(string name, CancellationToken cancellationToken = default)
     {
         var items = GetPropertiesOfSecretVersionsCoreAsync(name);
-        return new InMemoryPageable.Sync<SecretProperties>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.Sync<SecretProperties>(items, _defaultMaxPageSize, SecretVersionPaging.Instance);
     }
 
     private IReadOnlyList<SecretProperties> GetPropertiesOfSecretVersionsCoreAsync(string name)
@@ -330,4 +330,19 @@ public class InMemorySecretClient(Uri vaultUri, InMemoryKeyVaultProvider provide
     }
 
     #endregion
+
+    private sealed class SecretPaging : InMemoryPaging<SecretProperties>
+    {
+        public static SecretPaging Instance { get; } = new();
+
+        public override InMemoryPageKey GetKey(SecretProperties secret, int position) => new(secret.Name.ToUpperInvariant());
+    }
+
+    private sealed class SecretVersionPaging : InMemoryPaging<SecretProperties>
+    {
+        public static SecretVersionPaging Instance { get; } = new();
+
+        // Versions are only ever appended, so their positions don't change.
+        public override InMemoryPageKey GetKey(SecretProperties version, int position) => new($"{position:D10}");
+    }
 }

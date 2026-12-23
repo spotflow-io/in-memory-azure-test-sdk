@@ -99,14 +99,14 @@ public class InMemoryTableServiceClient : TableServiceClient
     {
         var matcher = new TextQueryFilterMatcher(filter, Provider.LoggerFactory);
         var tables = QueryCoreAsync(matcher.IsMatchTableName, cancellationToken).EnsureCompleted();
-        return new InMemoryPageable.YieldingAsync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.YieldingAsync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage, TablePaging.Instance);
     }
 
     public override Pageable<TableItem> Query(string? filter = null, int? maxPerPage = null, CancellationToken cancellationToken = default)
     {
         var matcher = new TextQueryFilterMatcher(filter, Provider.LoggerFactory);
         var tables = QueryCoreAsync(matcher.IsMatchTableName, cancellationToken).EnsureCompleted();
-        return new InMemoryPageable.Sync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.Sync<TableItem>(tables, maxPerPage ?? _defaultMaxPerPage, TablePaging.Instance);
     }
 
     public override AsyncPageable<TableItem> QueryAsync(FormattableString filter, int? maxPerPage = null, CancellationToken cancellationToken = default)
@@ -215,4 +215,14 @@ public class InMemoryTableServiceClient : TableServiceClient
     }
 
     #endregion
+
+    private sealed class TablePaging : InMemoryPaging<TableItem>
+    {
+        public static TablePaging Instance { get; } = new();
+
+        public override InMemoryPageKey GetKey(TableItem table, int position) => new(table.Name.ToUpperInvariant(), table.Name);
+
+        // Azure compares tokens it did not issue as raw, case-insensitive table names.
+        public override InMemoryPageKey ParseUnrecognizedToken(string token) => new(token.ToUpperInvariant());
+    }
 }

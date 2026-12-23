@@ -330,14 +330,14 @@ public class BlobContainerClientTests
             return;
         }
 
-        firstPage.ContinuationToken.Should().Be("page-1");
+        firstPage.ContinuationToken.Should().NotBeNullOrEmpty();
         firstPage.Values.Should().HaveCount(pageSizeHint);
         firstPage.Values[0].Name.Should().Be("blob-0000000000");
         firstPage.Values[pageSizeHint - 1].Name.Should().Be($"blob-{pageSizeHint - 1:D10}");
 
         var secondPage = await getPageAsync(containerClient, 0, firstPage.ContinuationToken, pageSizeHint, async);
 
-        secondPage.ContinuationToken.Should().Be("page-2");
+        secondPage.ContinuationToken.Should().NotBeNullOrEmpty();
         secondPage.Values.Should().HaveCount(pageSizeHint);
         secondPage.Values[0].Name.Should().Be($"blob-{pageSizeHint:D10}");
         secondPage.Values[pageSizeHint - 1].Name.Should().Be($"blob-{(pageSizeHint * 2) - 1:D10}");
@@ -390,6 +390,44 @@ public class BlobContainerClientTests
                 return client.GetBlobs().AsPages(continuationToken, pageSizeHint).ElementAt(pageIndex);
             }
         }
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void GetBlobs_Should_Resume_From_Next_Name_After_Deletes()
+    {
+        var containerClient = ImplementationProvider.GetBlobContainerClient();
+
+        containerClient.CreateIfNotExists();
+
+        var blobNamePrefix = Guid.NewGuid().ToString();
+
+        foreach (var suffix in new[] { "a", "b", "c", "d" })
+        {
+            containerClient.UploadBlob($"{blobNamePrefix}_{suffix}", BinaryData.FromString("test"));
+        }
+
+        var firstPage = containerClient.GetBlobs(states: BlobStates.None, traits: BlobTraits.None, prefix: blobNamePrefix, cancellationToken: default).AsPages(pageSizeHint: 1).First();
+
+        containerClient.DeleteBlob($"{blobNamePrefix}_a");
+        containerClient.DeleteBlob($"{blobNamePrefix}_b");
+
+        var remainingBlobs = containerClient.GetBlobs(states: BlobStates.None, traits: BlobTraits.None, prefix: blobNamePrefix, cancellationToken: default).AsPages(firstPage.ContinuationToken).SelectMany(p => p.Values);
+
+        remainingBlobs.Select(b => b.Name).Should().Equal($"{blobNamePrefix}_c", $"{blobNamePrefix}_d");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void GetBlobs_With_Invalid_Continuation_Token_Should_Fail()
+    {
+        var containerClient = ImplementationProvider.GetBlobContainerClient();
+
+        containerClient.CreateIfNotExists();
+
+        var act = () => containerClient.GetBlobs(states: BlobStates.None, traits: BlobTraits.None, prefix: null, cancellationToken: default).AsPages("page-1").ToList();
+
+        act.Should().Throw<RequestFailedException>().Where(e => e.Status == 400);
     }
 
     [TestMethod]
@@ -632,6 +670,31 @@ public class BlobContainerClientTests
         };
 
         await ShouldHaveBlobsHierarchyAsync(blobs, expectedItems, delimiter: "/", prefix: null);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void GetBlobsByHierarchy_Should_Page_In_Name_Order_With_Directories_First_In_Each_Page()
+    {
+        var containerClient = ImplementationProvider.GetBlobContainerClient();
+
+        containerClient.CreateIfNotExists();
+
+        var testPrefix = Guid.NewGuid().ToString() + "/";
+
+        foreach (var name in new[] { "A", "B/1", "C", "D/1", "D/2" })
+        {
+            containerClient.UploadBlob($"{testPrefix}{name}", BinaryData.FromString("test"));
+        }
+
+        var firstPage = containerClient.GetBlobsByHierarchy(traits: BlobTraits.None, states: BlobStates.None, prefix: testPrefix, delimiter: "/").AsPages(pageSizeHint: 2).First();
+
+        containerClient.DeleteBlob($"{testPrefix}B/1");
+
+        var secondPage = containerClient.GetBlobsByHierarchy(traits: BlobTraits.None, states: BlobStates.None, prefix: testPrefix, delimiter: "/").AsPages(firstPage.ContinuationToken, pageSizeHint: 2).First();
+
+        ShouldHaveBlobsHierarchy(firstPage.Values, [(true, "B/"), (false, "A")], testPrefix);
+        ShouldHaveBlobsHierarchy(secondPage.Values, [(true, "D/"), (false, "C")], testPrefix);
     }
 
     [TestMethod]

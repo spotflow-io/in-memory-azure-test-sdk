@@ -264,7 +264,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
     public override AsyncPageable<BlobItem> GetBlobsAsync(GetBlobsOptions? options = null, CancellationToken cancellationToken = default)
     {
         var blobs = GetBlobsCore(options);
-        return new InMemoryPageable.YieldingAsync<BlobItem>(blobs, _defaultMaxPageSize);
+        return new InMemoryPageable.YieldingAsync<BlobItem>(blobs, _defaultMaxPageSize, BlobPaging.Instance);
     }
 
     public override Pageable<BlobItem> GetBlobs(
@@ -286,7 +286,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
     public override Pageable<BlobItem> GetBlobs(GetBlobsOptions? options = null, CancellationToken cancellationToken = default)
     {
         var blobs = GetBlobsCore(options);
-        return new InMemoryPageable.Sync<BlobItem>(blobs, _defaultMaxPageSize);
+        return new InMemoryPageable.Sync<BlobItem>(blobs, _defaultMaxPageSize, BlobPaging.Instance);
     }
 
     private IReadOnlyList<BlobItem> GetBlobsCore(GetBlobsOptions? options)
@@ -343,7 +343,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
     public override AsyncPageable<BlobHierarchyItem> GetBlobsByHierarchyAsync(GetBlobsByHierarchyOptions? options = null, CancellationToken cancellationToken = default)
     {
         var items = GetBlobsByHierarchyCoreAsync(options).EnsureCompleted();
-        return new InMemoryPageable.YieldingAsync<BlobHierarchyItem>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.YieldingAsync<BlobHierarchyItem>(items, _defaultMaxPageSize, BlobHierarchyPaging.Instance);
     }
 
     public override Pageable<BlobHierarchyItem> GetBlobsByHierarchy(
@@ -368,7 +368,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
     public override Pageable<BlobHierarchyItem> GetBlobsByHierarchy(GetBlobsByHierarchyOptions? options = null, CancellationToken cancellationToken = default)
     {
         var items = GetBlobsByHierarchyCoreAsync(options).EnsureCompleted();
-        return new InMemoryPageable.Sync<BlobHierarchyItem>(items, _defaultMaxPageSize);
+        return new InMemoryPageable.Sync<BlobHierarchyItem>(items, _defaultMaxPageSize, BlobHierarchyPaging.Instance);
     }
 
 
@@ -396,8 +396,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
             return blobs.Select(i => BlobsModelFactory.BlobHierarchyItem(null, i)).ToArray();
         }
 
-        var rootDirectories = new List<BlobHierarchyItem>();
-        var rootBlobs = new List<BlobHierarchyItem>();
+        var items = new List<BlobHierarchyItem>();
 
         string? previousDirectory = null;
 
@@ -409,7 +408,7 @@ public class InMemoryBlobContainerClient : BlobContainerClient
 
             if (delimiterIndex is -1)
             {
-                rootBlobs.Add(BlobsModelFactory.BlobHierarchyItem(null, blob));
+                items.Add(BlobsModelFactory.BlobHierarchyItem(null, blob));
             }
             else
             {
@@ -417,14 +416,14 @@ public class InMemoryBlobContainerClient : BlobContainerClient
 
                 if (previousDirectory != currentDirectory)
                 {
-                    rootDirectories.Add(BlobsModelFactory.BlobHierarchyItem($"{prefix}{currentDirectory}{delimiter}", null));
+                    items.Add(BlobsModelFactory.BlobHierarchyItem($"{prefix}{currentDirectory}{delimiter}", null));
                     previousDirectory = currentDirectory;
                 }
 
             }
         }
 
-        return [.. rootDirectories, .. rootBlobs];
+        return items;
     }
 
     #endregion
@@ -755,4 +754,20 @@ public class InMemoryBlobContainerClient : BlobContainerClient
 
     #endregion
 
+    private sealed class BlobPaging : InMemoryPaging<BlobItem>
+    {
+        public static BlobPaging Instance { get; } = new();
+
+        public override InMemoryPageKey GetKey(BlobItem blob, int position) => new(blob.Name);
+    }
+
+    private sealed class BlobHierarchyPaging : InMemoryPaging<BlobHierarchyItem>
+    {
+        public static BlobHierarchyPaging Instance { get; } = new();
+
+        public override InMemoryPageKey GetKey(BlobHierarchyItem item, int position) => new(item.Prefix ?? item.Blob.Name);
+
+        // Directories are listed first within each page.
+        public override IEnumerable<BlobHierarchyItem> ArrangePage(IEnumerable<BlobHierarchyItem> items) => items.OrderByDescending(i => i.IsPrefix);
+    }
 }
