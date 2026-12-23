@@ -144,7 +144,7 @@ public class InMemoryTableClient : TableClient
 
         var entities = QueryCoreAsync(filterCompiled, cancellationToken).EnsureCompleted();
 
-        return new InMemoryPageable.Sync<T>(entities, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.Sync<T>(entities, maxPerPage ?? _defaultMaxPerPage, EntityPaging<T>.Instance);
     }
 
     public override AsyncPageable<T> QueryAsync<T>(Expression<Func<T, bool>> filter, int? maxPerPage = null, IEnumerable<string>? select = null, CancellationToken cancellationToken = default)
@@ -153,7 +153,7 @@ public class InMemoryTableClient : TableClient
 
         var entities = QueryCoreAsync(filterCompiled, cancellationToken).EnsureCompleted();
 
-        return new InMemoryPageable.YieldingAsync<T>(entities, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.YieldingAsync<T>(entities, maxPerPage ?? _defaultMaxPerPage, EntityPaging<T>.Instance);
     }
 
     public override Pageable<T> Query<T>(string? filter = null, int? maxPerPage = null, IEnumerable<string>? select = null, CancellationToken cancellationToken = default)
@@ -162,7 +162,7 @@ public class InMemoryTableClient : TableClient
 
         var entities = QueryCoreAsync<T>(matcher.IsMatch, cancellationToken).EnsureCompleted();
 
-        return new InMemoryPageable.Sync<T>(entities, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.Sync<T>(entities, maxPerPage ?? _defaultMaxPerPage, EntityPaging<T>.Instance);
     }
 
 
@@ -172,7 +172,7 @@ public class InMemoryTableClient : TableClient
 
         var entities = QueryCoreAsync<T>(matcher.IsMatch, cancellationToken).EnsureCompleted();
 
-        return new InMemoryPageable.YieldingAsync<T>(entities, maxPerPage ?? _defaultMaxPerPage);
+        return new InMemoryPageable.YieldingAsync<T>(entities, maxPerPage ?? _defaultMaxPerPage, EntityPaging<T>.Instance);
     }
 
     private Task<IReadOnlyList<T>> QueryCoreAsync<T>(Func<T, bool> typedFilter, CancellationToken cancellationToken) where T : class, ITableEntity
@@ -597,4 +597,13 @@ public class InMemoryTableClient : TableClient
 
     #endregion
 
+    private sealed class EntityPaging<T> : InMemoryPaging<T> where T : ITableEntity
+    {
+        public static EntityPaging<T> Instance { get; } = new();
+
+        public override InMemoryPageKey GetKey(T entity, int position) => new(entity.PartitionKey, entity.RowKey);
+
+        // Azure compares tokens it did not issue as raw partition and row keys. The SDK ignores single-character tokens.
+        public override InMemoryPageKey ParseUnrecognizedToken(string token) => token.Length > 1 ? new(token.Split(' ', 2)) : new();
+    }
 }

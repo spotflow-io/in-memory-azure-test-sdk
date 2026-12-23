@@ -71,6 +71,70 @@ public class TableClientTests_Query
     }
 
     [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void Query_Entities_Should_Resume_From_Next_Key_After_Deletes()
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKeyPrefix = Guid.NewGuid().ToString();
+
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_B", "rk1"));
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk4"));
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk2"));
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk3"));
+
+        var filter = $"PartitionKey ge '{partitionKeyPrefix}_A' and PartitionKey le '{partitionKeyPrefix}_B'";
+
+        var firstPage = tableClient.Query<TableEntity>(filter, maxPerPage: 1).AsPages().First();
+
+        tableClient.DeleteEntity($"{partitionKeyPrefix}_A", "rk2");
+        tableClient.DeleteEntity($"{partitionKeyPrefix}_A", "rk3");
+
+        var remainingEntities = tableClient.Query<TableEntity>(filter).AsPages(firstPage.ContinuationToken).SelectMany(p => p.Values);
+
+        firstPage.Values.Select(e => e.RowKey).Should().Equal("rk2");
+        remainingEntities.Select(e => e.RowKey).Should().Equal("rk4", "rk1");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void Query_Entities_With_Unrecognized_Token_Should_Resume_From_Raw_Key()
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKeyPrefix = Guid.NewGuid().ToString();
+
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk1"));
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk3"));
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_B", "rk2"));
+
+        var filter = $"PartitionKey ge '{partitionKeyPrefix}_A' and PartitionKey le '{partitionKeyPrefix}_B'";
+
+        var entities = tableClient.Query<TableEntity>(filter).AsPages($"{partitionKeyPrefix}_A rk2").SelectMany(p => p.Values);
+
+        entities.Select(e => e.RowKey).Should().Equal("rk3", "rk2");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void Query_Entities_Without_Results_Should_Return_Single_Empty_Page()
+    {
+        var tableClient = ImplementationProvider.GetTableClient();
+
+        tableClient.CreateIfNotExists();
+
+        var partitionKeyPrefix = Guid.NewGuid().ToString();
+
+        var pages = tableClient.Query<TableEntity>(e => e.PartitionKey == partitionKeyPrefix).AsPages();
+
+        pages.Should().ContainSingle().Which.Values.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void Query_Matcher_Operators_For_Strings_Should_Be_Correct()
     {
         var entity = InMemoryTableEntity.CreateNew(new TableEntity("pk", "rk") { ["customProperty"] = "2024-04-12" }, TimeProvider.System);

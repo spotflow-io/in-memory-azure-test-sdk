@@ -120,7 +120,7 @@ internal class InMemoryKeyVaultSecretsService(InMemoryKeyVault keyVault)
         }
 
         error = null;
-        result = items;
+        result = items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
         return true;
     }
 

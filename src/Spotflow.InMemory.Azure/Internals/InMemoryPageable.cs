@@ -4,7 +4,7 @@ namespace Spotflow.InMemory.Azure.Internals;
 
 internal static class InMemoryPageable
 {
-    internal class YieldingAsync<T>(IReadOnlyList<T> items, int maxPageSize) : AsyncPageable<T> where T : notnull
+    internal class YieldingAsync<T>(IReadOnlyList<T> items, int maxPageSize, InMemoryPaging<T> paging) : AsyncPageable<T> where T : notnull
     {
         private readonly int _maxPageSize = maxPageSize <= 0 ? throw new ArgumentOutOfRangeException(nameof(maxPageSize)) : maxPageSize;
 
@@ -17,26 +17,17 @@ internal static class InMemoryPageable
 
             await Task.Yield();
 
-            var pages = PreparePages(items, _maxPageSize, pageSizeHint);
-
-            var shouldReturnPage = continuationToken is null;
+            var pages = PreparePages(items, _maxPageSize, pageSizeHint, continuationToken, paging);
 
             foreach (var page in pages)
             {
-                if (shouldReturnPage)
-                {
-                    await Task.Yield();
-                    yield return page;
-                }
-                else if (page.ContinuationToken == continuationToken)
-                {
-                    shouldReturnPage = true;
-                }
+                await Task.Yield();
+                yield return page;
             }
         }
     }
 
-    public class Sync<T>(IReadOnlyList<T> items, int maxPageSize) : Pageable<T> where T : notnull
+    public class Sync<T>(IReadOnlyList<T> items, int maxPageSize, InMemoryPaging<T> paging) : Pageable<T> where T : notnull
     {
         private readonly int _maxPageSize = maxPageSize <= 0 ? throw new ArgumentOutOfRangeException(nameof(maxPageSize)) : maxPageSize;
 
@@ -47,26 +38,22 @@ internal static class InMemoryPageable
                 throw new ArgumentOutOfRangeException(nameof(pageSizeHint));
             }
 
-            var pages = PreparePages(items, _maxPageSize, pageSizeHint);
-
-            var shouldReturnPage = continuationToken is null;
+            var pages = PreparePages(items, _maxPageSize, pageSizeHint, continuationToken, paging);
 
             foreach (var page in pages)
             {
-                if (shouldReturnPage)
-                {
-                    yield return page;
-                }
-                else if (page.ContinuationToken == continuationToken)
-                {
-                    shouldReturnPage = true;
-                }
+                yield return page;
             }
         }
     }
 
 
-    private static IEnumerable<Page<T>> PreparePages<T>(IReadOnlyList<T> items, int maxPageSize, int? pageSizeHint)
+    private static IEnumerable<Page<T>> PreparePages<T>(
+        IReadOnlyList<T> items,
+        int maxPageSize,
+        int? pageSizeHint,
+        string? startToken,
+        InMemoryPaging<T> paging)
     {
         if (pageSizeHint <= 0)
         {
@@ -75,15 +62,21 @@ internal static class InMemoryPageable
 
         var pageSize = Math.Min(pageSizeHint ?? maxPageSize, maxPageSize);
 
-        var numberOfPages = (int) Math.Ceiling((double) items.Count / pageSize);
+        var startIndex = FindStartIndex(items, startToken, paging);
+
+        var numberOfPages = Math.Max(1, (int) Math.Ceiling((double) (items.Count - startIndex) / pageSize));
 
         for (var pageIndex = 0; pageIndex < numberOfPages; pageIndex++)
         {
             var isLastPage = pageIndex == numberOfPages - 1;
 
-            var continuationToken = isLastPage ? null : $"page-{pageIndex + 1}";
+            var pageStartIndex = startIndex + (pageIndex * pageSize);
 
-            var itemsInPage = items.Skip(pageIndex * pageSize).Take(pageSize).ToList();
+            var nextPageStartIndex = pageStartIndex + pageSize;
+
+            var continuationToken = isLastPage ? null : paging.GetKey(items[nextPageStartIndex], nextPageStartIndex).ToToken();
+
+            var itemsInPage = paging.ArrangePage(items.Skip(pageStartIndex).Take(pageSize)).ToList();
 
             var page = Page<T>.FromValues(itemsInPage, continuationToken, new InMemoryResponse(200));
 
@@ -91,6 +84,25 @@ internal static class InMemoryPageable
         }
 
     }
+
+    /// <summary>Finds the first item at or after the key in the token, so it works even if that exact item was deleted.</summary>
+    private static int FindStartIndex<T>(IReadOnlyList<T> items, string? token, InMemoryPaging<T> paging)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return 0;
+        }
+
+        var startKey = InMemoryPageKey.TryFromToken(token) ?? paging.ParseUnrecognizedToken(token);
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (!paging.GetKey(items[i], i).IsBefore(startKey))
+            {
+                return i;
+            }
+        }
+
+        return items.Count;
+    }
 }
-
-

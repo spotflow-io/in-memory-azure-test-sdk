@@ -167,6 +167,52 @@ public class SecretClientTests
     }
 
     [TestMethod]
+    public void GetPropertiesOfSecrets_Should_Resume_From_Next_Name_After_Delete()
+    {
+        var vault = new InMemoryKeyVaultProvider().AddVault();
+
+        var client = InMemorySecretClient.FromVault(vault);
+
+        client.SetSecret("c", "test-value");
+        client.SetSecret("A", "test-value");
+        client.SetSecret("b", "test-value");
+
+        var firstPage = client.GetPropertiesOfSecrets().AsPages(pageSizeHint: 1).First();
+
+        client.StartDeleteSecret("A");
+
+        var resumedPage = client.GetPropertiesOfSecrets().AsPages(firstPage.ContinuationToken).Single();
+
+        firstPage.Values.Select(s => s.Name).Should().Equal("A");
+        resumedPage.Values.Select(s => s.Name).Should().Equal("b", "c");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void GetPropertiesOfSecretVersions_Should_Resume_From_Next_Version()
+    {
+        var client = ImplementationProvider.GetSecretClient();
+
+        var secretName = Guid.NewGuid().ToString();
+
+        try
+        {
+            // More than 10 versions, so that positions differ in number of digits.
+            var versions = Enumerable.Range(0, 12).Select(i => client.SetSecret(secretName, $"test-value-{i}").Value.Properties.Version).ToList();
+
+            var firstPage = client.GetPropertiesOfSecretVersions(secretName).AsPages(pageSizeHint: 10).First();
+            var remainingVersions = client.GetPropertiesOfSecretVersions(secretName).AsPages(firstPage.ContinuationToken).SelectMany(p => p.Values);
+
+            firstPage.Values.Should().HaveCount(10);
+            firstPage.Values.Concat(remainingVersions).Select(s => s.Version).Should().BeEquivalentTo(versions);
+        }
+        finally
+        {
+            Task.Run(() => client.StartDeleteSecret(secretName));
+        }
+    }
+
+    [TestMethod]
     [TestCategory(TestCategory.AzureInfra)]
     public void StartDeleteSecret_Should_Make_Secret_Not_Listed()
     {

@@ -11,7 +11,7 @@ namespace Spotflow.InMemory.Azure.Storage.Tables.Internals;
 
 internal class InMemoryTable(string name, InMemoryTableService service)
 {
-    private readonly Dictionary<(string PK, string RK), InMemoryTableEntity> _entities = [];
+    private readonly SortedDictionary<(string PK, string RK), InMemoryTableEntity> _entities = new(Comparer<(string PK, string RK)>.Create(CompareKeys));
     private readonly string _tableName = name;
 
     public InMemoryTableService Service { get; } = service;
@@ -25,6 +25,13 @@ internal class InMemoryTable(string name, InMemoryTableService service)
         {
             return filter(_entities.Values).ToList();
         }
+    }
+
+    private static int CompareKeys((string PK, string RK) x, (string PK, string RK) y)
+    {
+        var result = string.CompareOrdinal(x.PK, y.PK);
+
+        return result != 0 ? result : string.CompareOrdinal(x.RK, y.RK);
     }
 
     public bool TryUpsertEntity<T>(
