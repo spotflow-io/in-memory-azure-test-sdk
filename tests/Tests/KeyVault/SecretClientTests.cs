@@ -197,13 +197,17 @@ public class SecretClientTests
 
         try
         {
-            // More than 10 versions, so that positions differ in number of digits.
-            var versions = Enumerable.Range(0, 12).Select(i => client.SetSecret(secretName, $"test-value-{i}").Value.Properties.Version).ToList();
+            // Azure may ignore pageSizeHint, so exceed its maximum page size of 25.
+            // This also covers positions with different numbers of digits.
+            var versions = Enumerable.Range(0, 27).Select(i => client.SetSecret(secretName, $"test-value-{i}").Value.Properties.Version).ToList();
 
             var firstPage = client.GetPropertiesOfSecretVersions(secretName).AsPages(pageSizeHint: 10).First();
+
+            firstPage.Values.Should().NotBeEmpty().And.HaveCountLessThan(versions.Count);
+            firstPage.ContinuationToken.Should().NotBeNullOrEmpty();
+
             var remainingVersions = client.GetPropertiesOfSecretVersions(secretName).AsPages(firstPage.ContinuationToken).SelectMany(p => p.Values);
 
-            firstPage.Values.Should().HaveCount(10);
             firstPage.Values.Concat(remainingVersions).Select(s => s.Version).Should().BeEquivalentTo(versions);
         }
         finally
