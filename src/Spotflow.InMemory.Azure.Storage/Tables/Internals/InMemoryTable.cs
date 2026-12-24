@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 
 using Azure;
 using Azure.Data.Tables;
-using Azure.Data.Tables.Models;
 
 using Spotflow.InMemory.Azure.Storage.Internals;
 
@@ -202,8 +201,6 @@ internal class InMemoryTable(string name, InMemoryTableService service)
     }
 
     public override string ToString() => $"{Service} / {_tableName}";
-
-    public TableItem AsItem() => TableModelFactory.TableItem(_tableName);
 
     public bool TrySubmitTransaction(IReadOnlyList<TableTransactionAction> actions, [NotNullWhen(true)] out IReadOnlyList<EntityTransactionResult>? results, [NotNullWhen(false)] out EntityTransactionError? error)
     {
