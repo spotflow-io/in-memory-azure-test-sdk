@@ -6,7 +6,7 @@ namespace Spotflow.InMemory.Azure.Storage.Tables.Internals;
 
 internal class InMemoryTableService
 {
-    private readonly Dictionary<string, InMemoryTable> _tables = new();
+    private readonly Dictionary<string, InMemoryTable> _tables = new(StringComparer.OrdinalIgnoreCase);
 
     public InMemoryTableService(InMemoryStorageAccount account)
     {
@@ -17,21 +17,11 @@ internal class InMemoryTableService
     public Uri Uri { get; }
     public InMemoryStorageAccount Account { get; }
 
-    public bool TryAddTable(string tableName, out InMemoryTable result)
+    public bool TryAddTable(string tableName)
     {
         lock (_tables)
         {
-            if (_tables.TryGetValue(tableName, out var existingTable))
-            {
-                result = existingTable;
-                return false;
-            }
-
-            var newTable = new InMemoryTable(tableName, this);
-            _tables.Add(tableName, newTable);
-
-            result = newTable;
-            return true;
+            return _tables.TryAdd(tableName, new InMemoryTable(tableName, this));
         }
     }
 
