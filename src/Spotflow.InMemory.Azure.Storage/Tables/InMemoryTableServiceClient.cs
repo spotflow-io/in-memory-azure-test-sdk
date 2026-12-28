@@ -139,7 +139,6 @@ public class InMemoryTableServiceClient : TableServiceClient
         return GetService().GetTableNames()
             .Where(matchesFilter)
             .Order(StringComparer.OrdinalIgnoreCase)
-            .ThenBy(name => name, StringComparer.Ordinal)
             .Select(name => TableModelFactory.TableItem(name))
             .ToList();
 

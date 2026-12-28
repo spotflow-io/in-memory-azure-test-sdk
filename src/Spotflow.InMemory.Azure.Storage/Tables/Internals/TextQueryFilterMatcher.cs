@@ -83,18 +83,18 @@ internal class TextQueryFilterMatcher
     }
 
 
-    public bool IsMatch(InMemoryTableEntity entity) => IsMatch(entity.GetPropertyValueOrNull);
+    public bool IsMatch(InMemoryTableEntity entity) => IsMatch(entity.GetPropertyValueOrNull, ignoreCase: false);
 
-    public bool IsMatchTableName(string tableName) => IsMatch(propertyName => propertyName == "TableName" ? tableName : null);
+    public bool IsMatchTableName(string tableName) => IsMatch(propertyName => propertyName == "TableName" ? tableName : null, ignoreCase: true);
 
-    public bool IsMatch(Func<string, object?> getPropertyValue)
+    private bool IsMatch(Func<string, object?> getPropertyValue, bool ignoreCase)
     {
         if (_filterExpression is null)
         {
             return true;
         }
 
-        var visitor = new ConditionVisitor(getPropertyValue, _loggerFactory);
+        var visitor = new ConditionVisitor(getPropertyValue, ignoreCase, _loggerFactory);
 
         return _filterExpression.Accept(visitor);
 
@@ -110,7 +110,7 @@ internal class TextQueryFilterMatcher
         BinaryOperatorKind.GreaterThanOrEqual
         ];
 
-    private class ConditionVisitor(Func<string, object?> getPropertyValue, ILoggerFactory loggerFactory) : QueryNodeVisitor<bool>
+    private class ConditionVisitor(Func<string, object?> getPropertyValue, bool ignoreCase, ILoggerFactory loggerFactory) : QueryNodeVisitor<bool>
     {
         private readonly ILogger<ConditionVisitor> _logger = loggerFactory.CreateLogger<ConditionVisitor>();
 
@@ -140,7 +140,7 @@ internal class TextQueryFilterMatcher
             {
                 using var valueLogScope = _logger.BeginScope("Value: {left} {Operator} {right}", nodeIn.Left.Kind, nodeIn.OperatorKind, nodeIn.Right.Kind);
 
-                var valueVisitor = new ValueVisitor(getPropertyValue);
+                var valueVisitor = new ValueVisitor(getPropertyValue, ignoreCase);
 
                 _logger.LogInformation("Visiting left side.");
 
@@ -178,7 +178,7 @@ internal class TextQueryFilterMatcher
         }
     }
 
-    private class ValueVisitor(Func<string, object?> getPropertyValue) : QueryNodeVisitor<InMemoryTableEntityPropertyValue>
+    private class ValueVisitor(Func<string, object?> getPropertyValue, bool ignoreCase) : QueryNodeVisitor<InMemoryTableEntityPropertyValue>
     {
         public override InMemoryTableEntityPropertyValue Visit(ConstantNode nodeIn)
         {
@@ -206,9 +206,9 @@ internal class TextQueryFilterMatcher
             return FromObject(propertyName, value);
         }
 
-        private static InMemoryTableEntityPropertyValue FromObject(string propertyName, object? value)
+        private InMemoryTableEntityPropertyValue FromObject(string propertyName, object? value)
         {
-            if (InMemoryTableEntityPropertyValue.TryFromObject(value, out var result))
+            if (InMemoryTableEntityPropertyValue.TryFromObject(NormalizeCase(value), out var result))
             {
                 return result;
             }
@@ -216,9 +216,9 @@ internal class TextQueryFilterMatcher
             throw new NotSupportedException($"Property '{propertyName}' has unsupported type: {value} ({value?.GetType().ToString() ?? "<null>"})");
         }
 
-        private static InMemoryTableEntityPropertyValue FromObject(object? value)
+        private InMemoryTableEntityPropertyValue FromObject(object? value)
         {
-            if (InMemoryTableEntityPropertyValue.TryFromObject(value, out var result))
+            if (InMemoryTableEntityPropertyValue.TryFromObject(NormalizeCase(value), out var result))
             {
                 return result;
             }
@@ -226,6 +226,9 @@ internal class TextQueryFilterMatcher
             throw new NotSupportedException($"Value '{value}' has unsupported type: ({value?.GetType().ToString() ?? "<null>"})");
         }
 
+        // Azure orders table names as lower case, so '_' sorts before letters.
+        // OrdinalIgnoreCase compares as upper case, which would sort '_' after them.
+        private object? NormalizeCase(object? value) => ignoreCase && value is string text ? text.ToLowerInvariant() : value;
     }
 
     private abstract record InMemoryTableEntityPropertyValue

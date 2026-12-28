@@ -110,7 +110,7 @@ public class InMemoryTableClient : TableClient
 
         var service = GetService();
 
-        if (!service.TryAddTable(Name, out var table))
+        if (!service.TryAddTable(Name))
         {
             throw TableExceptionFactory.TableAlreadyExists(AccountName, Name);
         }
@@ -119,7 +119,7 @@ public class InMemoryTableClient : TableClient
 
         await ExecuteAfterHooksAsync(afterContext);
 
-        var tableItem = table.AsItem();
+        var tableItem = TableModelFactory.TableItem(Name);
 
         return InMemoryResponse.FromValue(tableItem, 201);
     }
@@ -128,9 +128,10 @@ public class InMemoryTableClient : TableClient
     {
         var service = GetService();
 
-        var added = service.TryAddTable(Name, out var table);
+        var added = service.TryAddTable(Name);
 
-        return (table.AsItem(), added);
+        // Azure returns the requested name even if the table exists in a different case.
+        return (TableModelFactory.TableItem(Name), added);
     }
 
 

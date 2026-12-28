@@ -51,6 +51,8 @@ public class TableClientTests_Query
     [DataRow("PartitionKey eq '{prefix}_B' and customProperty6 eq X'0A0B'", 1, DisplayName = "Range query on custom binary property.")]
     [DataRow("PartitionKey eq '{prefix}_B' and customProperty6 eq binary'0A0B'", 1, DisplayName = "Range query on custom binary property with long prefix.")]
     [DataRow("PartitionKey eq '{prefix}_A' and (customProperty1 eq 'guid' or customProperty1 eq 'test')", 1, DisplayName = "Range query with string ending like a typed literal prefix.")]
+    [DataRow("PartitionKey eq '{prefix}_A' and TableName eq 'Orders'", 1, DisplayName = "Range query on custom property called TableName.")]
+    [DataRow("PartitionKey eq '{prefix}_A' and TableName eq 'orders'", 0, DisplayName = "Range query on custom property called TableName in different case.")]
     public void Query_Entities_With_String_Should_Succeed(string query, int numberOfResults)
     {
         var tableClient = ImplementationProvider.GetTableClient();
@@ -60,7 +62,7 @@ public class TableClientTests_Query
         var partitionKeyPrefix = Guid.NewGuid().ToString();
 
         tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk1") { ["customProperty1"] = "test", ["customProperty5"] = new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero) });
-        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk2") { ["customProperty2"] = 42 });
+        tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_A", "rk2") { ["customProperty2"] = 42, ["TableName"] = "Orders" });
         tableClient.AddEntity(new TableEntity($"{partitionKeyPrefix}_B", "rk1") { ["customProperty3"] = 42.42d, ["customProperty4"] = new Guid("7d8a1f3e-4b2c-4d5e-8f6a-9b0c1d2e3f4a"), ["customProperty6"] = new byte[] { 0x0A, 0x0B } });
 
         var prefixedQuery = query.Replace("{prefix}", partitionKeyPrefix);

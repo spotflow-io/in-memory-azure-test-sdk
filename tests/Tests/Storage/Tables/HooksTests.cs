@@ -278,6 +278,65 @@ public class HooksTests
         await tableClient.AddEntityAsync(new TestEntity() { PartitionKey = "pk", RowKey = "rk" });
     }
 
+    [TestMethod]
+    public async Task Hooks_With_Table_Name_In_Different_Case_Should_Execute()
+    {
+        const string accountName = "test-account";
+        const string tableName = "test-table";
+        const string otherCaseTableName = "Test-Table";
+        var provider = new InMemoryStorageProvider();
+
+        TableBeforeHookContext? capturedTableContext = null;
+        EntityBeforeHookContext? capturedEntityContext = null;
+
+        provider.AddHook(hook => hook.ForTableService().ForTableOperations(tableName: otherCaseTableName).Before(ctx =>
+        {
+            capturedTableContext = ctx;
+            return Task.CompletedTask;
+        }));
+
+        provider.AddHook(hook => hook.ForTableService().ForEntityOperations(tableName: otherCaseTableName).Before(ctx =>
+        {
+            capturedEntityContext = ctx;
+            return Task.CompletedTask;
+        }));
+
+        var account = provider.AddAccount(accountName);
+        var tableClient = InMemoryTableClient.FromAccount(account, tableName);
+        await tableClient.CreateAsync();
+
+        await tableClient.AddEntityAsync(new TestEntity() { PartitionKey = "pk", RowKey = "rk" });
+
+        capturedTableContext.Should().NotBeNull();
+        capturedTableContext?.StorageAccountName.Should().Be(accountName);
+        capturedTableContext?.TableName.Should().Be(tableName);
+        capturedTableContext?.Operation.Should().Be(TableOperations.Create);
+
+        capturedEntityContext.Should().NotBeNull();
+        capturedEntityContext?.StorageAccountName.Should().Be(accountName);
+        capturedEntityContext?.TableName.Should().Be(tableName);
+        capturedEntityContext?.Operation.Should().Be(EntityOperations.Add);
+    }
+
+    [TestMethod]
+    public async Task Hooks_With_Entity_Keys_In_Different_Case_Should_Not_Execute()
+    {
+        const string accountName = "test-account";
+        const string tableName = "test-table";
+        var provider = new InMemoryStorageProvider();
+
+        HookFunc<EntityBeforeHookContext> failingBeforeHook = _ => throw new InvalidOperationException("This hook should not execute.");
+
+        provider.AddHook(hook => hook.ForTableService().ForEntityOperations(partitionKey: "PK").Before(failingBeforeHook));
+        provider.AddHook(hook => hook.ForTableService().ForEntityOperations(rowKey: "RK").Before(failingBeforeHook));
+
+        var account = provider.AddAccount(accountName);
+        var tableClient = InMemoryTableClient.FromAccount(account, tableName);
+        await tableClient.CreateAsync();
+
+        await tableClient.AddEntityAsync(new TestEntity() { PartitionKey = "pk", RowKey = "rk" });
+    }
+
     private class TestEntity : ITableEntity
     {
         public required string PartitionKey { get; set; }

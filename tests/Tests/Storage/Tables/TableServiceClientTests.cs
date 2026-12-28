@@ -6,6 +6,8 @@ using Spotflow.InMemory.Azure.Storage;
 using Spotflow.InMemory.Azure.Storage.Resources;
 using Spotflow.InMemory.Azure.Storage.Tables;
 
+using Tests.Utils;
+
 namespace Tests.Storage.Tables;
 
 [TestClass]
@@ -122,6 +124,43 @@ public class TableServiceClientTests
         syncException.ErrorCode.Should().Be(TableErrorCode.TableNotFound.ToString());
         asyncException.Status.Should().Be(404);
         asyncException.ErrorCode.Should().Be(TableErrorCode.TableNotFound.ToString());
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategory.AzureInfra)]
+    public void Table_Name_Should_Be_Case_Insensitive_But_Preserve_Original_Case()
+    {
+        var serviceClient = ImplementationProvider.GetTableServiceClient();
+
+        using var tables = new TestTables(serviceClient, "Orders");
+
+        var originalName = tables.Name("Orders");
+        var otherCaseName = tables.Name("orders");
+
+        // Creating a table whose name differs only by case is a conflict.
+        var act = () => serviceClient.CreateTable(otherCaseName);
+
+        var exception = act.Should().Throw<RequestFailedException>().Which;
+
+        exception.Status.Should().Be(409);
+        exception.ErrorCode.Should().Be(TableErrorCode.TableAlreadyExists.ToString());
+
+        // CreateTableIfNotExists finds the existing table, but returns the name as requested, not as stored.
+        serviceClient.CreateTableIfNotExists(otherCaseName).Value.Name.Should().Be(otherCaseName);
+
+        // Both names refer to the same table: an entity added through one can be read through the other.
+        serviceClient.GetTableClient(otherCaseName).AddEntity(new TableEntity("pk", "rk"));
+        serviceClient.GetTableClient(originalName).GetEntity<TableEntity>("pk", "rk").Value.RowKey.Should().Be("rk");
+
+        // The filter matches every table created by this test. Only one is listed, under its original name.
+        var filter = $"TableName ge '{tables.Prefix}' and TableName lt '{tables.Prefix}z'";
+
+        serviceClient.Query(filter).Select(t => t.Name).Should().Equal(originalName);
+
+        // Deleting by the other name removes the original table.
+        serviceClient.DeleteTable(otherCaseName);
+
+        serviceClient.Query(filter).Should().BeEmpty();
     }
 
     private static void AssertClientProperties(InMemoryTableServiceClient client, InMemoryStorageAccount account)

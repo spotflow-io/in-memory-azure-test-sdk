@@ -32,6 +32,8 @@ provider.AddHook(hook => hook
   .After(context => { ... }), containerOperations: ContainerOperations.Create, blobOperations: BlobOperations.Upload);
 ```
 
+Hooks targeting a specific table match its name case-insensitively. The `TableName` property of the hook context contains the name used by the client. Partition keys and row keys are matched case-sensitively.
+
 ## Contexts
 
 The contexts passed to the hook functions are organized into an inheritance hierarchy. For example, after hook for blob upload receives `BlobUploadAfterHookContext` type which inherits from the `BlobAfterHookContext` ->  `BlobServiceAfterHookContext` -> `StorageAfterHookContext` hierarchy.

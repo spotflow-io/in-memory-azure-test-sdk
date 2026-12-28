@@ -19,7 +19,7 @@ internal record TableHookFilter : StorageHookFilter
 
         if (context is ITableOperation table)
         {
-            result &= TableName is null || TableName == table.TableName;
+            result &= TableName is null || TableName.Equals(table.TableName, StringComparison.OrdinalIgnoreCase);
             result &= TableOperations.HasFlag(table.Operation);
 
             return result;
@@ -27,7 +27,7 @@ internal record TableHookFilter : StorageHookFilter
 
         if (context is IEntityOperation entity)
         {
-            result &= TableName is null || TableName == entity.TableName;
+            result &= TableName is null || TableName.Equals(entity.TableName, StringComparison.OrdinalIgnoreCase);
             result &= PartitionKey is null || PartitionKey == entity.PartitionKey;
             result &= RowKey is null || RowKey == entity.RowKey;
             result &= EntityOperations.HasFlag(entity.Operation);

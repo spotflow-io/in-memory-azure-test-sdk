@@ -34,6 +34,13 @@ public class TableServiceClientTests_Query
     [DataRow("TableName eq '{prefix}D'", new string[] { }, DisplayName = "Point query without results.")]
     [DataRow("TableName eq '{prefix}A' or TableName eq '{prefix}C'", new[] { "A", "C" }, DisplayName = "OR query.")]
     [DataRow("TableName ge '{prefix}B' and TableName lt '{prefix}D'", new[] { "B", "C" }, DisplayName = "Range query.")]
+    [DataRow("TableName eq '{prefix}a'", new[] { "A" }, DisplayName = "Point query in different case.")]
+    [DataRow("'{prefix}a' eq TableName", new[] { "A" }, DisplayName = "Reversed point query in different case.")]
+    [DataRow("TableName eq '{prefix}a' or TableName eq '{prefix}c'", new[] { "A", "C" }, DisplayName = "OR query in different case.")]
+    [DataRow("TableName ge '{prefix}b' and TableName lt '{prefix}d'", new[] { "B", "C" }, DisplayName = "Range query in different case.")]
+    [DataRow("TableName ge '{prefix}' and TableName lt '{prefix}d' and TableName ne '{prefix}b'", new[] { "A", "C" }, DisplayName = "NE query in different case.")]
+    [DataRow("TableName ge '{prefix}' and TableName lt '{prefix}d' and not (TableName eq '{prefix}b')", new[] { "A", "C" }, DisplayName = "NOT query in different case.")]
+    [DataRow("TableName ge '{prefix}' and TableName lt '{prefix}_'", new string[] { }, DisplayName = "Range query ending before letters.")]
     public void Query_Tables_With_String_Should_Succeed(string query, string[] expectedSuffixes)
     {
         var serviceClient = ImplementationProvider.GetTableServiceClient();
@@ -192,77 +199,5 @@ public class TableServiceClientTests_Query
     {
         var account = (provider ?? new InMemoryStorageProvider()).AddAccount();
         return InMemoryTableServiceClient.FromAccount(account);
-    }
-
-    // Real Azure accounts are shared between runs, so each test uses a unique name prefix and deletes its tables.
-    private sealed class TestTables : IDisposable
-    {
-        private readonly TableServiceClient _client;
-        private readonly List<string> _names = [];
-
-        public TestTables(TableServiceClient client, params string[] suffixes)
-        {
-            _client = client;
-            Prefix = $"t{Guid.NewGuid():N}";
-
-            try
-            {
-                foreach (var suffix in suffixes)
-                {
-                    // Track the name before creating it: a create can succeed in Azure even when its response is lost.
-                    _names.Add(Name(suffix));
-                    client.CreateTable(Name(suffix));
-                }
-            }
-            catch (Exception createFailure)
-            {
-                var deleteFailures = DeleteTables();
-
-                if (deleteFailures.Count == 0)
-                {
-                    throw;
-                }
-
-                throw new AggregateException([createFailure, .. deleteFailures]);
-            }
-        }
-
-        public string Prefix { get; }
-
-        public string Name(string suffix) => Prefix + suffix;
-
-        public void Dispose()
-        {
-            var deleteFailures = DeleteTables();
-
-            if (deleteFailures.Count > 0)
-            {
-                throw new AggregateException(deleteFailures);
-            }
-        }
-
-        private List<Exception> DeleteTables()
-        {
-            var failures = new List<Exception>();
-
-            foreach (var name in _names)
-            {
-                try
-                {
-                    _client.DeleteTable(name);
-                }
-                catch (RequestFailedException ex) when (ex.Status == 404)
-                {
-                    // The table was never created, or is already gone.
-                }
-                catch (Exception ex)
-                {
-                    failures.Add(ex);
-                }
-            }
-
-            _names.Clear();
-            return failures;
-        }
     }
 }

@@ -492,6 +492,8 @@ If the given feature is not supported, than the method will just ignore any para
 | Update mode - Merge              | ✅           |
 | Update mode - Replace            | ✅           |
 
+Table names are [case-insensitive, as in Azure](https://learn.microsoft.com/en-us/rest/api/storageservices/understanding-the-table-service-data-model#table-names). This includes `TableName` filters when querying tables.
+
 ## Available Fluent Assertions
 
 Namespace: `Spotflow.InMemory.Azure.Storage.FluentAssertions`
