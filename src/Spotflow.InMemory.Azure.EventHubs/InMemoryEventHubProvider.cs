@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
+using Azure.Messaging.EventHubs.Consumer;
+
 using Spotflow.InMemory.Azure.EventHubs.Hooks;
 using Spotflow.InMemory.Azure.EventHubs.Hooks.Contexts;
 using Spotflow.InMemory.Azure.EventHubs.Hooks.Internals;
@@ -87,6 +89,29 @@ public class InMemoryEventHubProvider(string? hostnameSuffix = null, TimeProvide
 
         throw new InvalidOperationException($"Event Hub namespace with hostname '{fullyQualifiedNamespace}' not found.");
     }
+
+    /// <summary>
+    /// Creates a producer for an event hub in the named namespace.
+    /// </summary>
+    public InMemoryEventHubProducerClient CreateProducerClient(string namespaceName, string eventHubName)
+        => GetNamespace(namespaceName).CreateProducerClient(eventHubName);
+
+    /// <summary>
+    /// Creates a receiver that reads from the specified position in an event hub partition.
+    /// </summary>
+    public InMemoryPartitionReceiver CreatePartitionReceiver(
+        string namespaceName,
+        string eventHubName,
+        string partitionId,
+        EventPosition startingPosition,
+        string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
+        => GetNamespace(namespaceName).CreatePartitionReceiver(eventHubName, partitionId, startingPosition, consumerGroup);
+
+    /// <summary>
+    /// Creates a consumer for an event hub in the named namespace.
+    /// </summary>
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string namespaceName, string eventHubName, string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
+        => GetNamespace(namespaceName).CreateConsumerClient(eventHubName, consumerGroup);
 
     public IHookRegistration AddHook<TContext>(Func<EventHubHookBuilder, EventHubHook<TContext>> buildHook) where TContext : EventHubHookContext
     {

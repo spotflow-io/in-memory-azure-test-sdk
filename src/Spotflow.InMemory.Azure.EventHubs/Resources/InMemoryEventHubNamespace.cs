@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
 using Azure.Messaging.EventHubs;
+using Azure.Messaging.EventHubs.Consumer;
 
 using Spotflow.InMemory.Azure.EventHubs.Internals;
 
@@ -24,6 +25,28 @@ public class InMemoryEventHubNamespace
     public InMemoryEventHubProvider Provider { get; }
 
     public string GetConnectionString() => EventHubConnectionStringUtils.ForNamespace(this);
+
+    /// <summary>
+    /// Creates a producer for an event hub in this namespace.
+    /// </summary>
+    public InMemoryEventHubProducerClient CreateProducerClient(string eventHubName)
+        => InMemoryEventHubProducerClient.FromNamespace(this, eventHubName);
+
+    /// <summary>
+    /// Creates a receiver that reads from the specified position in an event hub partition.
+    /// </summary>
+    public InMemoryPartitionReceiver CreatePartitionReceiver(
+        string eventHubName,
+        string partitionId,
+        EventPosition startingPosition,
+        string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
+        => InMemoryPartitionReceiver.FromNamespace(consumerGroup, partitionId, startingPosition, this, eventHubName);
+
+    /// <summary>
+    /// Creates a consumer for an event hub in this namespace.
+    /// </summary>
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string eventHubName, string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
+        => InMemoryEventHubConsumerClient.FromNamespace(consumerGroup, this, eventHubName);
 
     public InMemoryEventHub AddEventHub(string eventHubName, int numberOfPartitions, InMemoryPartitionInitialState? partitionInitialState = null)
     {

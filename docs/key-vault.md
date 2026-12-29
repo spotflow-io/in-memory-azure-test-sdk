@@ -65,21 +65,17 @@ the `InMemorySecretClient` can be simply substituted for the real `SecretClient`
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryKeyVaultProvider();
-var secretClient = new InMemorySecretClient(vaultUri, inMemoryProvider);
+var vault = inMemoryProvider.AddVault("test-vault");
+var secretClient = vault.CreateSecretClient();
 
 services.AddSingleton<SecretClient>(secretClient);
 ```
 
-By default, the `InMemoryKeyVaultProvider` is empty but exposes methods that allow to set up expected management-plane state:
-
-```csharp
-inMemoryProvider.AddVault();
-```
-
-To set up expected data-plane state, the `InMemorySecretClient` or other in-memory clients can be directly used:
+A client created by name on the provider shares the same secrets as a client created on the vault.
 
 ```cs
-secretClient.SetSecret("secret-name", secretValue);
+var setupClient = inMemoryProvider.CreateSecretClient(vault.Name);
+setupClient.SetSecret("secret-name", "test-value");
 ```
 
 ## Fault Injection

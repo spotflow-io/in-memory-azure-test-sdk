@@ -1,3 +1,5 @@
+using Azure.Data.Tables;
+
 using Spotflow.InMemory.Azure.Storage;
 
 namespace Tests.Storage;
@@ -6,6 +8,66 @@ namespace Tests.Storage;
 public class StorageProviderTests
 
 {
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Blob_Clients_Should_Share_The_Selected_Account(bool useConnectionString)
+    {
+        var provider = new InMemoryStorageProvider();
+        provider.AddAccount();
+        var account = provider.AddAccount();
+
+        var serviceContainer = provider.CreateBlobServiceClient(account.Name, useConnectionString).GetBlobContainerClient("container");
+        var container = account.CreateBlobContainerClient("container", useConnectionString);
+        var fromProvider = provider.CreateBlobContainerClient(account.Name, "container", useConnectionString);
+        var fromAccount = account.CreateBlobServiceClient(useConnectionString).GetBlobContainerClient("container");
+
+        container.Create();
+        serviceContainer.UploadBlob("blob", BinaryData.FromString("content"));
+
+        fromProvider.GetBlobClient("blob").DownloadContent().Value.Content.ToString().Should().Be("content");
+        fromAccount.GetBlobClient("blob").DownloadContent().Value.Content.ToString().Should().Be("content");
+        serviceContainer.CanGenerateSasUri.Should().Be(useConnectionString);
+        container.CanGenerateSasUri.Should().Be(useConnectionString);
+        fromProvider.CanGenerateSasUri.Should().Be(useConnectionString);
+        fromAccount.CanGenerateSasUri.Should().Be(useConnectionString);
+    }
+
+    [TestMethod]
+    public void Table_Clients_Should_Share_The_Selected_Account()
+    {
+        var provider = new InMemoryStorageProvider();
+        provider.AddAccount();
+        var account = provider.AddAccount();
+
+        provider.CreateTableServiceClient(account.Name).CreateTable("items");
+        account.CreateTableClient("items").AddEntity(new TableEntity("pk", "rk") { ["Value"] = 42 });
+
+        var fromProvider = provider.CreateTableClient(account.Name, "items");
+        var fromAccount = account.CreateTableServiceClient().GetTableClient("items");
+        fromProvider.GetEntity<TableEntity>("pk", "rk").Value["Value"].Should().Be(42);
+        fromAccount.GetEntity<TableEntity>("pk", "rk").Value["Value"].Should().Be(42);
+    }
+
+    [TestMethod]
+    public void Service_Clients_Without_An_Account_Name_Should_Require_One_Account()
+    {
+        var provider = new InMemoryStorageProvider();
+        Action createBlobClient = () => provider.CreateBlobServiceClient();
+        Action createTableClient = () => provider.CreateTableServiceClient();
+
+        createBlobClient.Should().Throw<InvalidOperationException>();
+        createTableClient.Should().Throw<InvalidOperationException>();
+
+        var account = provider.AddAccount();
+        provider.CreateBlobServiceClient().Uri.Should().Be(account.BlobServiceUri);
+        provider.CreateTableServiceClient().Uri.Should().Be(account.TableServiceUri);
+
+        provider.AddAccount();
+        createBlobClient.Should().Throw<InvalidOperationException>();
+        createTableClient.Should().Throw<InvalidOperationException>();
+    }
+
     [TestMethod]
     public void Get_Non_Existent_Account_Should_Throw()
     {

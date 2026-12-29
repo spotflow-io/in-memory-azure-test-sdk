@@ -65,27 +65,23 @@ the `InMemoryEventHubProducerClient` can be simply substituted for the real `Eve
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryEventHubProvider();
-var producerClient = new InMemoryEventHubProducerClient(connectionString, inMemoryProvider);
+var ns = inMemoryProvider.AddNamespace("test-namespace");
+var eventHub = ns.AddEventHub("test-eh", 1);
+var producerClient = eventHub.CreateProducerClient();
 
 services.AddSingleton<EventHubProducerClient>(producerClient);
 ```
 
-By default, the `InMemoryEventHubProvider` is empty but exposes methods that allow to set up expected management-plane state:
-
-```csharp
-inMemoryProvider.AddNamespace("test-namespace...").AddEventHub("test-eh");
-```
-
-To send/receive events in test code (data-plane operations), the in-memory clients can be used directly:
+Create clients from the event hub or by name through the namespace or provider.
+Consumers and partition receivers use the default consumer group unless you specify another group.
 
 ```cs
-await using var partitionReceiver = new InMemoryPartitionReceiver(consumerGroup, partitionId, EventPosition.Earliest, connectionString);
+await using var receiver = eventHub.CreatePartitionReceiver("0", EventPosition.Earliest);
+await using var consumer = ns.CreateConsumerClient(eventHub.Name);
 
-await using var producerClient = new InMemoryEventHubProducerClient(connectionString, inMemoryProvider);
-
-await producerClient.SendAsync(new EventData(...));
-
-var receivedEvents = await partitionReceiver.ReceiveBatchAsync(10, TimeSpan.FromSeconds(5));
+await producerClient.SendAsync([new EventData("order")]);
+var receivedEvents = await receiver.ReceiveBatchAsync(1, TimeSpan.FromSeconds(5));
+var properties = await consumer.GetPartitionPropertiesAsync("0");
 ```
 
 ## Fault Injection

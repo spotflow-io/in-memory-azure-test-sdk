@@ -29,6 +29,18 @@ public class InMemoryServiceBusQueue : InMemoryServiceBusEntity, IConsumableEnti
     public long ActiveMessageCount => Engine.ActiveMessageCount;
     public long MessageCount => Engine.MessageCount;
 
+    /// <summary>
+    /// Creates a sender for this queue.
+    /// </summary>
+    public InMemoryServiceBusSender CreateServiceBusSender(ServiceBusClientOptions? options = null)
+        => InMemoryServiceBusSender.FromQueue(this, options);
+
+    /// <summary>
+    /// Creates a receiver for this queue.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(ServiceBusClientOptions? options = null)
+        => InMemoryServiceBusReceiver.FromQueue(this, options);
+
     internal IMessagingEngine Engine { get; }
 
     IMessagingEngine IConsumableEntity.Engine => Engine;

@@ -30,7 +30,7 @@ Only extra step is to create parent `InMemoryServiceBusProvider` instance for th
 Let's consider the following type `ExampleService` as an example:
 
 ```cs
-class ExampleService(InMemoryServiceBusClient client)
+class ExampleService(ServiceBusClient client)
 {
     private readonly ServiceBusSender _sender = client.CreateSender("test-queue");
 
@@ -67,28 +67,21 @@ the `InMemoryServiceBusClient` can be simply substituted for the real `ServiceBu
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryServiceBusProvider();
-var client = new InMemoryServiceBusClient(connectionString, inMemoryProvider);
+var ns = inMemoryProvider.AddNamespace("test-namespace");
+var queue = ns.AddQueue("test-queue");
+var client = ns.CreateServiceBusClient();
 
 services.AddSingleton<ServiceBusClient>(client);
 ```
 
-By default, the `InMemoryServiceBusProvider` is empty but exposes methods that allow to set up expected management-plane state:
-
-```csharp
-inMemoryProvider.AddNamespace("test-namespace...").AddQueue("test-queue", new() { EnableSessions = true });
-```
-
-To send/receive messages in test code (data-plane operations), the in-memory clients can be used directly:
+You can also create senders and receivers directly from a queue or by name through the namespace or provider.
+For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`.
 
 ```cs
-await using var client = new InMemoryServiceBusClient(connectionString, inMemoryProvider);
+await using var sender = queue.CreateServiceBusSender();
+await using var receiver = inMemoryProvider.CreateServiceBusReceiver(ns.Name, queue.QueueName);
 
-await using var sender = client.CreateSender("test-queue");
-
-await using var receiver = client.CreateReceiver("test-queue");
-
-await sender.SendMessageAsync(new ServiceBusMessage(...));
-
+await sender.SendMessageAsync(new ServiceBusMessage("order"));
 var message = await receiver.ReceiveMessageAsync();
 ```
 

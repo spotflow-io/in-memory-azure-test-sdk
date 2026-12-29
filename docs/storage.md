@@ -69,22 +69,19 @@ the `InMemoryBlobContainerClient` can be simply substituted for the real `BlobCo
 ```cs
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryStorageProvider();
-var containerClient = new InMemoryBlobContainerClient(connectionString, containerName, inMemoryProvider);
+var account = inMemoryProvider.AddAccount("testaccount");
+var containerClient = account.CreateBlobContainerClient(containerName);
 
 services.AddSingleton<BlobContainerClient>(containerClient);
 ```
 
-By default, the `InMemoryStorageProvider` is empty but exposes methods that allow to set up expected management-plane state:
-
-```cs
-inMemoryProvider.AddAccount("testaccount1");
-inMemoryProvider.AddAccount("testaccount2");
-```
-
-To set up expected data-plane state, the `InMemoryBlobContainerClient` or other in-memory clients can be directly used:
+The provider starts empty. After adding an account, you can create clients from the account or by passing its name to the provider.
+Call `CreateIfNotExists` on the client to create the container or table.
 
 ```cs
 containerClient.CreateIfNotExists();
+var tableClient = inMemoryProvider.CreateTableClient(account.Name, "items");
+tableClient.CreateIfNotExists();
 ```
 
 ## Fault Injection

@@ -20,6 +20,12 @@ public class InMemoryServiceBusTopic(string topicName, InMemoryServiceBusNamespa
     public override string EntityPath => TopicName;
 
 
+    /// <summary>
+    /// Creates a sender for this topic.
+    /// </summary>
+    public InMemoryServiceBusSender CreateServiceBusSender(ServiceBusClientOptions? options = null)
+        => InMemoryServiceBusSender.FromTopic(this, options);
+
     internal override bool TryAddMessage(ServiceBusMessage message, [NotNullWhen(false)] out AddMessageError? error)
     {
         foreach (var subscription in _subscriptions.Values)

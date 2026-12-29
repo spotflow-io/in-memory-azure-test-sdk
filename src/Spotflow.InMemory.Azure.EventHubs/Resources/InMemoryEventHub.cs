@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Azure.Messaging.EventHubs;
+using Azure.Messaging.EventHubs.Consumer;
 
 using Spotflow.InMemory.Azure.EventHubs.Internals;
 namespace Spotflow.InMemory.Azure.EventHubs.Resources;
@@ -60,6 +61,24 @@ public class InMemoryEventHub
     public bool HasConsumerGroup(string consumerGroupName) => _consumerGroups.ContainsKey(consumerGroupName);
 
     public string GetConnectionString() => EventHubConnectionStringUtils.ForEventHub(this);
+
+    /// <summary>
+    /// Creates a producer for this event hub.
+    /// </summary>
+    public InMemoryEventHubProducerClient CreateProducerClient()
+        => InMemoryEventHubProducerClient.FromEventHub(this);
+
+    /// <summary>
+    /// Creates a receiver that reads from the specified position in a partition of this event hub.
+    /// </summary>
+    public InMemoryPartitionReceiver CreatePartitionReceiver(string partitionId, EventPosition startingPosition, string consumerGroup = DefaultConsumerGroupName)
+        => InMemoryPartitionReceiver.FromEventHub(consumerGroup, partitionId, startingPosition, this);
+
+    /// <summary>
+    /// Creates a consumer for this event hub.
+    /// </summary>
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string consumerGroup = DefaultConsumerGroupName)
+        => InMemoryEventHubConsumerClient.FromEventHub(consumerGroup, this);
 
     public override string ToString() => $"{Name} [{Namespace}]";
 

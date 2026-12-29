@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 
+using Azure.Messaging.ServiceBus;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -20,6 +22,30 @@ public class InMemoryServiceBusNamespace(string namespaceName, InMemoryServiceBu
     public TimeProvider TimeProvider => Provider.TimeProvider;
 
     public string GetConnectionString() => ServiceBusConnectionStringUtils.ForNamespace(this);
+
+    /// <summary>
+    /// Creates a Service Bus client for this namespace.
+    /// </summary>
+    public InMemoryServiceBusClient CreateServiceBusClient(ServiceBusClientOptions? options = null)
+        => InMemoryServiceBusClient.FromNamespace(this, options);
+
+    /// <summary>
+    /// Creates a sender for a queue or topic in this namespace.
+    /// </summary>
+    public InMemoryServiceBusSender CreateServiceBusSender(string queueOrTopicName, ServiceBusClientOptions? options = null)
+        => CreateServiceBusClient(options).CreateSender(queueOrTopicName);
+
+    /// <summary>
+    /// Creates a receiver for a queue in this namespace.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(string queueName, ServiceBusClientOptions? options = null)
+        => CreateServiceBusClient(options).CreateReceiver(queueName);
+
+    /// <summary>
+    /// Creates a receiver for a topic subscription in this namespace.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(string topicName, string subscriptionName, ServiceBusClientOptions? options = null)
+        => CreateServiceBusClient(options).CreateReceiver(topicName, subscriptionName);
 
     public InMemoryServiceBusEntity? FindEntity(string entityName) => _entities.TryGetValue(entityName, out var entity) ? entity : null;
 
