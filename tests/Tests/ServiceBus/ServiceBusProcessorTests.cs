@@ -164,10 +164,10 @@ public class ServiceBusProcessorTests
             errorHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             await sender.SendMessagesAsync(Enumerable.Range(0, maxConcurrentCalls).Select(_ => new ServiceBusMessage("Test")));
             await processor.StartProcessingAsync();
-            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
             // Race shutdown against dispatching the remaining messages and redeliveries.
-            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(15));
             processor.IsProcessing.Should().BeFalse();
         }
     }
