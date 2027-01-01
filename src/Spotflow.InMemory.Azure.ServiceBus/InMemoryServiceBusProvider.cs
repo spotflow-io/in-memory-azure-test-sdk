@@ -88,13 +88,13 @@ public class InMemoryServiceBusProvider(string? hostnameSuffix = null, TimeProvi
     }
 
     /// <summary>
-    /// Creates a client for the named namespace, or the only namespace if no name is specified.
+    /// Creates a client for the named namespace.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The named namespace does not exist, or the name was omitted and the provider does not have exactly one namespace.
+    /// The named namespace does not exist.
     /// </exception>
-    public InMemoryServiceBusClient CreateServiceBusClient(string? namespaceName = null, ServiceBusClientOptions? options = null)
-        => (namespaceName is null ? _namespaces.Values.Single() : GetNamespace(namespaceName)).CreateServiceBusClient(options);
+    public InMemoryServiceBusClient CreateServiceBusClient(string namespaceName, ServiceBusClientOptions? options = null)
+        => GetNamespace(namespaceName).CreateServiceBusClient(options);
 
     /// <summary>
     /// Creates a sender for a queue or topic in the named namespace.

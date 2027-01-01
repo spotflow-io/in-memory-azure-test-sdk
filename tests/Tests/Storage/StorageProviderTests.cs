@@ -50,20 +50,20 @@ public class StorageProviderTests
     }
 
     [TestMethod]
-    public void Service_Clients_Without_An_Account_Name_Should_Require_One_Account()
+    public void Service_Clients_Should_Select_The_Account_By_Name()
     {
         var provider = new InMemoryStorageProvider();
-        Action createBlobClient = () => provider.CreateBlobServiceClient();
-        Action createTableClient = () => provider.CreateTableServiceClient();
+        var first = provider.AddAccount();
+        var second = provider.AddAccount();
 
-        createBlobClient.Should().Throw<InvalidOperationException>();
-        createTableClient.Should().Throw<InvalidOperationException>();
+        provider.CreateBlobServiceClient(first.Name).Uri.Should().Be(first.BlobServiceUri);
+        provider.CreateBlobServiceClient(second.Name).Uri.Should().Be(second.BlobServiceUri);
+        provider.CreateTableServiceClient(first.Name).Uri.Should().Be(first.TableServiceUri);
+        provider.CreateTableServiceClient(second.Name).Uri.Should().Be(second.TableServiceUri);
 
-        var account = provider.AddAccount();
-        provider.CreateBlobServiceClient().Uri.Should().Be(account.BlobServiceUri);
-        provider.CreateTableServiceClient().Uri.Should().Be(account.TableServiceUri);
+        Action createBlobClient = () => provider.CreateBlobServiceClient("non-existent");
+        Action createTableClient = () => provider.CreateTableServiceClient("non-existent");
 
-        provider.AddAccount();
         createBlobClient.Should().Throw<InvalidOperationException>();
         createTableClient.Should().Throw<InvalidOperationException>();
     }

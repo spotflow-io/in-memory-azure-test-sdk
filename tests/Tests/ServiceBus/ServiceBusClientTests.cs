@@ -15,13 +15,6 @@ public class ServiceBusClientTests
         var ns = provider.AddNamespace();
         var options = new ServiceBusClientOptions { Identifier = "test-client" };
 
-        await using var onlyClient = provider.CreateServiceBusClient();
-        onlyClient.FullyQualifiedNamespace.Should().Be(ns.FullyQualifiedNamespace);
-
-        provider.AddNamespace();
-        Action createWithoutName = () => provider.CreateServiceBusClient();
-        createWithoutName.Should().Throw<InvalidOperationException>();
-
         await using var fromProvider = provider.CreateServiceBusClient(ns.Name, options);
         await using var fromNamespace = ns.CreateServiceBusClient(options);
 
@@ -31,6 +24,12 @@ public class ServiceBusClientTests
         fromNamespace.FullyQualifiedNamespace.Should().Be(ns.FullyQualifiedNamespace);
         fromProvider.Identifier.Should().Be(options.Identifier);
         fromNamespace.Identifier.Should().Be(options.Identifier);
+
+        provider.AddNamespace();
+        fromProvider.FullyQualifiedNamespace.Should().Be(ns.FullyQualifiedNamespace);
+
+        Action createWithUnknownName = () => provider.CreateServiceBusClient("non-existent");
+        createWithUnknownName.Should().Throw<InvalidOperationException>();
     }
 
     [TestMethod]

@@ -79,13 +79,13 @@ public class InMemoryKeyVaultProvider(string? hostnameSuffix = null, TimeProvide
     }
 
     /// <summary>
-    /// Creates a secret client for the named vault, or the only vault if no name is specified.
+    /// Creates a secret client for the named vault.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The named vault does not exist, or the name was omitted and the provider does not have exactly one vault.
+    /// The named vault does not exist.
     /// </exception>
-    public InMemorySecretClient CreateSecretClient(string? vaultName = null)
-        => (vaultName is null ? _keyVaults.Values.Single() : GetVault(vaultName)).CreateSecretClient();
+    public InMemorySecretClient CreateSecretClient(string vaultName)
+        => GetVault(vaultName).CreateSecretClient();
 
     public IHookRegistration AddHook<TContext>(Func<KeyVaultHookBuilder, KeyVaultHook<TContext>> hook) where TContext : KeyVaultHookContext
     {

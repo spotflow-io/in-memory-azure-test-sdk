@@ -61,13 +61,13 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
     }
 
     /// <summary>
-    /// Creates a blob service client for the named account, or the only account if no name is specified.
+    /// Creates a blob service client for the named account.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The named account does not exist, or the name was omitted and the provider does not have exactly one account.
+    /// The named account does not exist.
     /// </exception>
-    public InMemoryBlobServiceClient CreateBlobServiceClient(string? accountName = null, bool useConnectionString = false)
-        => ResolveAccount(accountName).CreateBlobServiceClient(useConnectionString);
+    public InMemoryBlobServiceClient CreateBlobServiceClient(string accountName, bool useConnectionString = false)
+        => GetAccount(accountName).CreateBlobServiceClient(useConnectionString);
 
     /// <summary>
     /// Creates a client for a blob container in the named account.
@@ -76,13 +76,13 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
         => GetAccount(accountName).CreateBlobContainerClient(blobContainerName, useConnectionString);
 
     /// <summary>
-    /// Creates a table service client for the named account, or the only account if no name is specified.
+    /// Creates a table service client for the named account.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The named account does not exist, or the name was omitted and the provider does not have exactly one account.
+    /// The named account does not exist.
     /// </exception>
-    public InMemoryTableServiceClient CreateTableServiceClient(string? accountName = null)
-        => ResolveAccount(accountName).CreateTableServiceClient();
+    public InMemoryTableServiceClient CreateTableServiceClient(string accountName)
+        => GetAccount(accountName).CreateTableServiceClient();
 
     /// <summary>
     /// Creates a client for a table in the named account.
@@ -101,9 +101,6 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
     {
         return _hooksExecutor.ExecuteHooksAsync(context);
     }
-
-    private InMemoryStorageAccount ResolveAccount(string? accountName)
-        => accountName is null ? _storageAccounts.Values.Single() : GetAccount(accountName);
 
     private static string GenerateAccountName() => Guid.NewGuid().ToString().Replace("-", string.Empty)[..24];
 }

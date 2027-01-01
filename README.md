@@ -53,13 +53,13 @@ the associated test code can be as simple as following:
 
 ```csharp
 using Spotflow.InMemory.Azure.Storage;
+using Spotflow.InMemory.Azure.Storage.Blobs;
 
-var provider = new InMemoryStorageProvider();
-var storageAccount = provider.AddAccount();
+var storageAccount = new InMemoryStorageProvider().AddAccount();
 
 // The InMemoryBlobContainerClient inherits from BlobContainerClient (from the official SDK)
 // So it can be used as a drop-in replacement for the real BlobContainerClient in your tests
-var containerClient = storageAccount.CreateBlobContainerClient("test-container");
+var containerClient = InMemoryBlobContainerClient.FromAccount(storageAccount, "test-container");
 
 // From now on, you can use the BlobContainerClient methods as you're used to:
 containerClient.Create();
@@ -71,9 +71,7 @@ await containerClient.UploadBlobAsync("my-blob", BinaryData.FromString("Hello Wo
 await ExampleClass.PrintBlobAsync(containerClient); // Output: Hello World!
 ```
 
-You can also call `provider.CreateBlobServiceClient()` when the provider has exactly one storage account.
-With multiple accounts, use `provider.CreateBlobServiceClient(storageAccount.Name)` to select one.
-The existing static factories such as `InMemoryBlobContainerClient.FromAccount` remain available.
+You can also create clients with factory methods on the provider or resources, e.g. `storageAccount.CreateBlobContainerClient("test-container")` or `provider.CreateBlobContainerClient(storageAccount.Name, "test-container")`. The existing static factories and connection-string constructors remain available. See the documentation for each SDK for details.
 
 This design allows you to create a factory for SDK clients with two implementations: one that provides the official Azure SDK clients and another that provides in-memory clients.
 By selecting the appropriate factory, you can use the real implementation in your production code and the in-memory implementation in your tests.

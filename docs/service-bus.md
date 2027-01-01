@@ -67,23 +67,52 @@ the `InMemoryServiceBusClient` can be simply substituted for the real `ServiceBu
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryServiceBusProvider();
-var ns = inMemoryProvider.AddNamespace("test-namespace");
-var queue = ns.AddQueue("test-queue");
-var client = ns.CreateServiceBusClient();
+var client = new InMemoryServiceBusClient(connectionString, inMemoryProvider);
 
 services.AddSingleton<ServiceBusClient>(client);
 ```
 
-You can also create senders and receivers directly from a queue or by name through the namespace or provider.
-For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`.
+By default, the `InMemoryServiceBusProvider` is empty but exposes methods that allow to set up expected management-plane state:
+
+```csharp
+inMemoryProvider.AddNamespace("test-namespace...").AddQueue("test-queue", new() { EnableSessions = true });
+```
+
+To send/receive messages in test code (data-plane operations), the in-memory clients can be used directly:
 
 ```cs
+await using var client = new InMemoryServiceBusClient(connectionString, inMemoryProvider);
+
+await using var sender = client.CreateSender("test-queue");
+
+await using var receiver = client.CreateReceiver("test-queue");
+
+await sender.SendMessageAsync(new ServiceBusMessage(...));
+
+var message = await receiver.ReceiveMessageAsync();
+```
+
+### Client factories and connection strings
+
+Management-plane setup (adding namespaces, queues, topics, and subscriptions) is separate from data-plane operations (sending and receiving messages). After the management-plane state is configured, you can create data-plane clients with the new factory methods on providers and resources, or with the existing connection-string constructors:
+
+```cs
+var inMemoryProvider = new InMemoryServiceBusProvider();
+var ns = inMemoryProvider.AddNamespace("test-namespace");
+var queue = ns.AddQueue("test-queue", new() { EnableSessions = true });
+
+// Management-plane options such as EnableSessions are passed when adding the queue.
+// Client options such as Identifier can be passed when creating a ServiceBusClient.
+await using var fromProvider = inMemoryProvider.CreateServiceBusClient(ns.Name, new ServiceBusClientOptions { Identifier = "tests" });
+await using var fromNamespace = ns.CreateServiceBusClient();
 await using var sender = queue.CreateServiceBusSender();
 await using var receiver = inMemoryProvider.CreateServiceBusReceiver(ns.Name, queue.QueueName);
 
-await sender.SendMessageAsync(new ServiceBusMessage("order"));
-var message = await receiver.ReceiveMessageAsync();
+// Connection-string constructors share the same in-memory state.
+await using var fromConnectionString = new InMemoryServiceBusClient(ns.GetConnectionString(), inMemoryProvider);
 ```
+
+For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`. The existing static `From*` factories remain available.
 
 ## Fault Injection
 

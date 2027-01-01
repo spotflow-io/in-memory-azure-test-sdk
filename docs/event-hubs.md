@@ -65,24 +65,49 @@ the `InMemoryEventHubProducerClient` can be simply substituted for the real `Eve
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryEventHubProvider();
-var ns = inMemoryProvider.AddNamespace("test-namespace");
-var eventHub = ns.AddEventHub("test-eh", 1);
-var producerClient = eventHub.CreateProducerClient();
+var producerClient = new InMemoryEventHubProducerClient(connectionString, inMemoryProvider);
 
 services.AddSingleton<EventHubProducerClient>(producerClient);
 ```
 
-Create clients from the event hub or by name through the namespace or provider.
-Consumers and partition receivers use the default consumer group unless you specify another group.
+By default, the `InMemoryEventHubProvider` is empty but exposes methods that allow to set up expected management-plane state:
+
+```csharp
+inMemoryProvider.AddNamespace("test-namespace...").AddEventHub("test-eh");
+```
+
+To send/receive events in test code (data-plane operations), the in-memory clients can be used directly:
 
 ```cs
-await using var receiver = eventHub.CreatePartitionReceiver("0", EventPosition.Earliest);
-await using var consumer = ns.CreateConsumerClient(eventHub.Name);
+await using var partitionReceiver = new InMemoryPartitionReceiver(consumerGroup, partitionId, EventPosition.Earliest, connectionString);
 
-await producerClient.SendAsync([new EventData("order")]);
-var receivedEvents = await receiver.ReceiveBatchAsync(1, TimeSpan.FromSeconds(5));
-var properties = await consumer.GetPartitionPropertiesAsync("0");
+await using var producerClient = new InMemoryEventHubProducerClient(connectionString, inMemoryProvider);
+
+await producerClient.SendAsync(new EventData(...));
+
+var receivedEvents = await partitionReceiver.ReceiveBatchAsync(10, TimeSpan.FromSeconds(5));
 ```
+
+### Client factories and connection strings
+
+Management-plane setup (adding namespaces and event hubs) is separate from data-plane operations (sending and receiving events). After the management-plane state is configured, you can create data-plane clients with the new factory methods on providers and resources, or with the existing connection-string constructors:
+
+```cs
+var inMemoryProvider = new InMemoryEventHubProvider();
+var ns = inMemoryProvider.AddNamespace("test-namespace");
+var hub = ns.AddEventHub("test-eh", 2);
+
+await using var fromProvider = inMemoryProvider.CreateProducerClient(ns.Name, hub.Name);
+await using var fromNamespace = ns.CreateProducerClient(hub.Name);
+await using var fromHub = hub.CreateProducerClient();
+await using var consumer = hub.CreateConsumerClient();
+await using var receiver = hub.CreatePartitionReceiver("0", EventPosition.Earliest);
+
+// Connection-string constructors share the same in-memory state.
+await using var fromConnectionString = new InMemoryEventHubProducerClient(hub.GetConnectionString(), inMemoryProvider);
+```
+
+Consumer clients and partition receivers default to the `$Default` consumer group unless another group is specified. The existing static `From*` factories remain available.
 
 ## Fault Injection
 

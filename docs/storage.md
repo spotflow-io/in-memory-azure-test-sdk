@@ -69,20 +69,41 @@ the `InMemoryBlobContainerClient` can be simply substituted for the real `BlobCo
 ```cs
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryStorageProvider();
-var account = inMemoryProvider.AddAccount("testaccount");
-var containerClient = account.CreateBlobContainerClient(containerName);
+var containerClient = new InMemoryBlobContainerClient(connectionString, containerName, inMemoryProvider);
 
 services.AddSingleton<BlobContainerClient>(containerClient);
 ```
 
-The provider starts empty. After adding an account, you can create clients from the account or by passing its name to the provider.
-Call `CreateIfNotExists` on the client to create the container or table.
+By default, the `InMemoryStorageProvider` is empty but exposes methods that allow to set up expected management-plane state:
+
+```cs
+inMemoryProvider.AddAccount("testaccount1");
+inMemoryProvider.AddAccount("testaccount2");
+```
+
+To set up expected data-plane state, the `InMemoryBlobContainerClient` or other in-memory clients can be directly used:
 
 ```cs
 containerClient.CreateIfNotExists();
-var tableClient = inMemoryProvider.CreateTableClient(account.Name, "items");
-tableClient.CreateIfNotExists();
 ```
+
+### Client factories and connection strings
+
+Management-plane setup (adding storage accounts) is separate from data-plane operations (creating containers and tables, uploading blobs, and adding entities). After the management-plane state is configured, you can create data-plane clients with the new factory methods on providers and resources, or with the existing connection-string constructors:
+
+```cs
+var inMemoryProvider = new InMemoryStorageProvider();
+var account = inMemoryProvider.AddAccount("testaccount");
+
+var blobServiceClient = inMemoryProvider.CreateBlobServiceClient(account.Name);
+var containerClient = account.CreateBlobContainerClient("test-container");
+var tableClient = inMemoryProvider.CreateTableClient(account.Name, "items");
+
+// Connection-string constructors share the same in-memory state.
+var fromConnectionString = new InMemoryBlobContainerClient(account.GetConnectionString(), "test-container", inMemoryProvider);
+```
+
+The existing static `From*` factories remain available.
 
 ## Fault Injection
 

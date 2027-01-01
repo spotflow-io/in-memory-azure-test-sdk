@@ -29,17 +29,17 @@ public class SecretClientTests
         var provider = new InMemoryKeyVaultProvider();
         var vault = provider.AddVault();
 
-        provider.CreateSecretClient().SetSecret("name", "first");
+        provider.CreateSecretClient(vault.Name).SetSecret("name", "first");
         vault.CreateSecretClient().GetSecret("name", outContentType: null).Value.Value.Should().Be("first");
 
         var otherVault = provider.AddVault();
-        Action createWithoutName = () => provider.CreateSecretClient();
-        createWithoutName.Should().Throw<InvalidOperationException>();
-
         provider.CreateSecretClient(otherVault.Name).SetSecret("name", "second");
 
         otherVault.CreateSecretClient().GetSecret("name", outContentType: null).Value.Value.Should().Be("second");
         provider.CreateSecretClient(vault.Name).GetSecret("name", outContentType: null).Value.Value.Should().Be("first");
+
+        Action createWithUnknownName = () => provider.CreateSecretClient("non-existent");
+        createWithUnknownName.Should().Throw<InvalidOperationException>();
     }
 
     [TestMethod]

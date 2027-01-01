@@ -65,18 +65,39 @@ the `InMemorySecretClient` can be simply substituted for the real `SecretClient`
 ```csharp
 // Setup DI - test-only configuration (additive)
 var inMemoryProvider = new InMemoryKeyVaultProvider();
-var vault = inMemoryProvider.AddVault("test-vault");
-var secretClient = vault.CreateSecretClient();
+var secretClient = new InMemorySecretClient(vaultUri, inMemoryProvider);
 
 services.AddSingleton<SecretClient>(secretClient);
 ```
 
-A client created by name on the provider shares the same secrets as a client created on the vault.
+By default, the `InMemoryKeyVaultProvider` is empty but exposes methods that allow to set up expected management-plane state:
+
+```csharp
+inMemoryProvider.AddVault();
+```
+
+To set up expected data-plane state, the `InMemorySecretClient` or other in-memory clients can be directly used:
 
 ```cs
-var setupClient = inMemoryProvider.CreateSecretClient(vault.Name);
-setupClient.SetSecret("secret-name", "test-value");
+secretClient.SetSecret("secret-name", secretValue);
 ```
+
+### Client factories and connection strings
+
+Management-plane setup (adding vaults) is separate from data-plane operations (setting and getting secrets). After the management-plane state is configured, you can create data-plane clients with the new factory methods on providers and resources, or with the existing URI constructors:
+
+```cs
+var inMemoryProvider = new InMemoryKeyVaultProvider();
+var vault = inMemoryProvider.AddVault("test-vault");
+
+var fromVault = vault.CreateSecretClient();
+var fromProvider = inMemoryProvider.CreateSecretClient(vault.Name);
+
+// URI constructors share the same in-memory state.
+var fromUri = new InMemorySecretClient(vault.VaultUri, inMemoryProvider);
+```
+
+The existing static `From*` factories remain available.
 
 ## Fault Injection
 
