@@ -30,7 +30,7 @@ Only extra step is to create parent `InMemoryServiceBusProvider` instance for th
 Let's consider the following type `ExampleService` as an example:
 
 ```cs
-class ExampleService(InMemoryServiceBusClient client)
+class ExampleService(ServiceBusClient client)
 {
     private readonly ServiceBusSender _sender = client.CreateSender("test-queue");
 
@@ -91,6 +91,28 @@ await sender.SendMessageAsync(new ServiceBusMessage(...));
 
 var message = await receiver.ReceiveMessageAsync();
 ```
+
+### Client factories and connection strings
+
+Management-plane setup (adding namespaces, queues, topics, and subscriptions) is separate from data-plane operations (sending and receiving messages). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the connection-string constructors:
+
+```cs
+var inMemoryProvider = new InMemoryServiceBusProvider();
+var ns = inMemoryProvider.AddNamespace("test-namespace");
+var queue = ns.AddQueue("test-queue", new() { EnableSessions = true });
+
+// Management-plane options such as EnableSessions are passed when adding the queue.
+// Client options such as Identifier can be passed when creating a ServiceBusClient.
+await using var fromProvider = inMemoryProvider.CreateServiceBusClient(ns.Name, new ServiceBusClientOptions { Identifier = "tests" });
+await using var fromNamespace = ns.CreateServiceBusClient();
+await using var sender = queue.CreateServiceBusSender();
+await using var receiver = inMemoryProvider.CreateServiceBusReceiver(ns.Name, queue.QueueName);
+
+// Connection-string constructors share the same in-memory state.
+await using var fromConnectionString = new InMemoryServiceBusClient(ns.GetConnectionString(), inMemoryProvider);
+```
+
+For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`.
 
 ## Fault Injection
 

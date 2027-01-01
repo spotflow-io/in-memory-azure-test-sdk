@@ -6,10 +6,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using Spotflow.InMemory.Azure.Hooks;
 using Spotflow.InMemory.Azure.Hooks.Internals;
+using Spotflow.InMemory.Azure.Storage.Blobs;
 using Spotflow.InMemory.Azure.Storage.Hooks;
 using Spotflow.InMemory.Azure.Storage.Hooks.Contexts;
 using Spotflow.InMemory.Azure.Storage.Hooks.Internals;
 using Spotflow.InMemory.Azure.Storage.Resources;
+using Spotflow.InMemory.Azure.Storage.Tables;
 
 namespace Spotflow.InMemory.Azure.Storage;
 
@@ -57,6 +59,30 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
 
         return account;
     }
+
+    /// <summary>
+    /// Creates a blob service client for the named account.
+    /// </summary>
+    public InMemoryBlobServiceClient CreateBlobServiceClient(string accountName, bool useConnectionString = false)
+        => GetAccount(accountName).CreateBlobServiceClient(useConnectionString);
+
+    /// <summary>
+    /// Creates a client for a blob container in the named account.
+    /// </summary>
+    public InMemoryBlobContainerClient CreateBlobContainerClient(string accountName, string blobContainerName, bool useConnectionString = false)
+        => GetAccount(accountName).CreateBlobContainerClient(blobContainerName, useConnectionString);
+
+    /// <summary>
+    /// Creates a table service client for the named account.
+    /// </summary>
+    public InMemoryTableServiceClient CreateTableServiceClient(string accountName)
+        => GetAccount(accountName).CreateTableServiceClient();
+
+    /// <summary>
+    /// Creates a client for a table in the named account.
+    /// </summary>
+    public InMemoryTableClient CreateTableClient(string accountName, string tableName)
+        => GetAccount(accountName).CreateTableClient(tableName);
 
     public IHookRegistration AddHook<TContext>(Func<StorageHookBuilder, StorageHook<TContext>> hook) where TContext : StorageHookContext
     {

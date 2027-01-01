@@ -39,6 +39,12 @@ public class InMemoryServiceBusSubscription : InMemoryServiceBusEntity, IConsuma
 
     public Func<ServiceBusMessage, bool>? Filter { get; }
 
+    /// <summary>
+    /// Creates a receiver for this subscription.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(ServiceBusClientOptions? options = null)
+        => Namespace.CreateServiceBusReceiver(TopicName, SubscriptionName, options);
+
     internal IMessagingEngine Engine { get; }
 
     IMessagingEngine IConsumableEntity.Engine => Engine;

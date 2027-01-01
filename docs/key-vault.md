@@ -82,6 +82,21 @@ To set up expected data-plane state, the `InMemorySecretClient` or other in-memo
 secretClient.SetSecret("secret-name", secretValue);
 ```
 
+### Client factories and connection strings
+
+Management-plane setup (adding vaults) is separate from data-plane operations (setting and getting secrets). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the URI constructors:
+
+```cs
+var inMemoryProvider = new InMemoryKeyVaultProvider();
+var vault = inMemoryProvider.AddVault("test-vault");
+
+var fromVault = vault.CreateSecretClient();
+var fromProvider = inMemoryProvider.CreateSecretClient(vault.Name);
+
+// URI constructors share the same in-memory state.
+var fromUri = new InMemorySecretClient(vault.VaultUri, inMemoryProvider);
+```
+
 ## Fault Injection
 
 Fault injection is currently not supported for Azure Key Vault.

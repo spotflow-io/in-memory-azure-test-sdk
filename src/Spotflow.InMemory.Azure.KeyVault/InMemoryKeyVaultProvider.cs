@@ -7,6 +7,7 @@ using Spotflow.InMemory.Azure.KeyVault.Hooks;
 using Spotflow.InMemory.Azure.KeyVault.Hooks.Contexts;
 using Spotflow.InMemory.Azure.KeyVault.Hooks.Internals;
 using Spotflow.InMemory.Azure.KeyVault.Resources;
+using Spotflow.InMemory.Azure.KeyVault.Secrets;
 
 namespace Spotflow.InMemory.Azure.KeyVault;
 
@@ -76,6 +77,12 @@ public class InMemoryKeyVaultProvider(string? hostnameSuffix = null, TimeProvide
 
         return vault;
     }
+
+    /// <summary>
+    /// Creates a secret client for the named vault.
+    /// </summary>
+    public InMemorySecretClient CreateSecretClient(string vaultName)
+        => GetVault(vaultName).CreateSecretClient();
 
     public IHookRegistration AddHook<TContext>(Func<KeyVaultHookBuilder, KeyVaultHook<TContext>> hook) where TContext : KeyVaultHookContext
     {

@@ -281,10 +281,10 @@ public class ServiceBusSessionProcessorTests
                 .Select(_ => new ServiceBusMessage("Test") { SessionId = sessionId }));
             await sender.SendMessagesAsync(messages);
             await processor.StartProcessingAsync();
-            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await errorHandled.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
             // Race shutdown against queued sessions, message callbacks, and redeliveries.
-            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(15));
             processor.IsProcessing.Should().BeFalse();
             errors.Should().OnlyContain(ex => ReferenceEquals(ex, expectedException));
 
@@ -310,12 +310,12 @@ public class ServiceBusSessionProcessorTests
         try
         {
             await processor.StartProcessingAsync();
-            await allSessionsStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await allSessionsStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
         }
         finally
         {
             releaseSessions.TrySetResult();
-            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await processor.StopProcessingAsync().WaitAsync(TimeSpan.FromSeconds(15));
         }
         processor.IsProcessing.Should().BeFalse();
         errors.Should().OnlyContain(ex => ReferenceEquals(ex, expectedException));

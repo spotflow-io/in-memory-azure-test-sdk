@@ -1,4 +1,5 @@
 using Spotflow.InMemory.Azure.KeyVault.Internals;
+using Spotflow.InMemory.Azure.KeyVault.Secrets;
 
 namespace Spotflow.InMemory.Azure.KeyVault.Resources;
 
@@ -20,4 +21,8 @@ public class InMemoryKeyVault
     public InMemoryKeyVaultProvider Provider { get; }
     internal InMemoryKeyVaultSecretsService Secrets { get; }
 
+    /// <summary>
+    /// Creates a secret client for this vault.
+    /// </summary>
+    public InMemorySecretClient CreateSecretClient() => InMemorySecretClient.FromVault(this);
 }

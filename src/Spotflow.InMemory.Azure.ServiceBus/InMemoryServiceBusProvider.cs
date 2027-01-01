@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
+using Azure.Messaging.ServiceBus;
+
 using Spotflow.InMemory.Azure.Hooks;
 using Spotflow.InMemory.Azure.Hooks.Internals;
 using Spotflow.InMemory.Azure.ServiceBus.Hooks;
@@ -84,6 +86,30 @@ public class InMemoryServiceBusProvider(string? hostnameSuffix = null, TimeProvi
 
         return result;
     }
+
+    /// <summary>
+    /// Creates a client for the named namespace.
+    /// </summary>
+    public InMemoryServiceBusClient CreateServiceBusClient(string namespaceName, ServiceBusClientOptions? options = null)
+        => GetNamespace(namespaceName).CreateServiceBusClient(options);
+
+    /// <summary>
+    /// Creates a sender for a queue or topic in the named namespace.
+    /// </summary>
+    public InMemoryServiceBusSender CreateServiceBusSender(string namespaceName, string queueOrTopicName, ServiceBusClientOptions? options = null)
+        => GetNamespace(namespaceName).CreateServiceBusSender(queueOrTopicName, options);
+
+    /// <summary>
+    /// Creates a receiver for a queue in the named namespace.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(string namespaceName, string queueName, ServiceBusClientOptions? options = null)
+        => GetNamespace(namespaceName).CreateServiceBusReceiver(queueName, options);
+
+    /// <summary>
+    /// Creates a receiver for a topic subscription in the named namespace.
+    /// </summary>
+    public InMemoryServiceBusReceiver CreateServiceBusReceiver(string namespaceName, string topicName, string subscriptionName, ServiceBusClientOptions? options = null)
+        => GetNamespace(namespaceName).CreateServiceBusReceiver(topicName, subscriptionName, options);
 
     public IHookRegistration AddHook<TContext>(Func<ServiceBusHookBuilder, ServiceBusHook<TContext>> buildHook) where TContext : ServiceBusHookContext
     {

@@ -87,6 +87,22 @@ To set up expected data-plane state, the `InMemoryBlobContainerClient` or other 
 containerClient.CreateIfNotExists();
 ```
 
+### Client factories and connection strings
+
+Management-plane setup (adding storage accounts) is separate from data-plane operations (creating containers and tables, uploading blobs, and adding entities). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the connection-string constructors:
+
+```cs
+var inMemoryProvider = new InMemoryStorageProvider();
+var account = inMemoryProvider.AddAccount("testaccount");
+
+var blobServiceClient = inMemoryProvider.CreateBlobServiceClient(account.Name);
+var containerClient = account.CreateBlobContainerClient("test-container");
+var tableClient = inMemoryProvider.CreateTableClient(account.Name, "items");
+
+// Connection-string constructors share the same in-memory state.
+var fromConnectionString = new InMemoryBlobContainerClient(account.GetConnectionString(), "test-container", inMemoryProvider);
+```
+
 ## Fault Injection
 
 Fault injections let you simulate transient and persistent faults in Azure Storage.
