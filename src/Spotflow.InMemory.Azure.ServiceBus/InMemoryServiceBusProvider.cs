@@ -90,9 +90,6 @@ public class InMemoryServiceBusProvider(string? hostnameSuffix = null, TimeProvi
     /// <summary>
     /// Creates a client for the named namespace.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The named namespace does not exist.
-    /// </exception>
     public InMemoryServiceBusClient CreateServiceBusClient(string namespaceName, ServiceBusClientOptions? options = null)
         => GetNamespace(namespaceName).CreateServiceBusClient(options);
 

@@ -100,22 +100,22 @@ public class InMemoryEventHubProvider(string? hostnameSuffix = null, TimeProvide
     /// Creates a receiver that reads from the specified position in an event hub partition.
     /// </summary>
     public InMemoryPartitionReceiver CreatePartitionReceiver(
-        string namespaceName,
-        string eventHubName,
         string partitionId,
-        EventPosition startingPosition)
-        => GetNamespace(namespaceName).CreatePartitionReceiver(eventHubName, partitionId, startingPosition);
+        EventPosition startingPosition,
+        string namespaceName,
+        string eventHubName)
+        => CreatePartitionReceiver(InMemoryEventHub.DefaultConsumerGroupName, partitionId, startingPosition, namespaceName, eventHubName);
 
     /// <summary>
     /// Creates a receiver that reads from the specified position in an event hub partition for the given consumer group.
     /// </summary>
     public InMemoryPartitionReceiver CreatePartitionReceiver(
         string consumerGroup,
-        string namespaceName,
-        string eventHubName,
         string partitionId,
-        EventPosition startingPosition)
-        => GetNamespace(namespaceName).CreatePartitionReceiver(consumerGroup, eventHubName, partitionId, startingPosition);
+        EventPosition startingPosition,
+        string namespaceName,
+        string eventHubName)
+        => GetNamespace(namespaceName).CreatePartitionReceiver(consumerGroup, partitionId, startingPosition, eventHubName);
 
     /// <summary>
     /// Creates a consumer for an event hub in the named namespace.

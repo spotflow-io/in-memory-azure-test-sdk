@@ -63,9 +63,6 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
     /// <summary>
     /// Creates a blob service client for the named account.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The named account does not exist.
-    /// </exception>
     public InMemoryBlobServiceClient CreateBlobServiceClient(string accountName, bool useConnectionString = false)
         => GetAccount(accountName).CreateBlobServiceClient(useConnectionString);
 
@@ -78,9 +75,6 @@ public class InMemoryStorageProvider(string? hostnameSuffix = null, TimeProvider
     /// <summary>
     /// Creates a table service client for the named account.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The named account does not exist.
-    /// </exception>
     public InMemoryTableServiceClient CreateTableServiceClient(string accountName)
         => GetAccount(accountName).CreateTableServiceClient();
 

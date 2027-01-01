@@ -43,10 +43,10 @@ public class EventHubClientFactoryTests
         await using var producer = hub.CreateProducerClient();
         await producer.SendAsync([new EventData("first"), new EventData("second")], new SendEventOptions { PartitionId = "1" });
 
-        await using var fromProviderDefault = provider.CreatePartitionReceiver(ns.Name, hub.Name, "1", start);
-        await using var fromProvider = provider.CreatePartitionReceiver("readers", ns.Name, hub.Name, "1", start);
-        await using var fromNamespaceDefault = ns.CreatePartitionReceiver(hub.Name, "1", start);
-        await using var fromNamespace = ns.CreatePartitionReceiver("readers", hub.Name, "1", start);
+        await using var fromProviderDefault = provider.CreatePartitionReceiver("1", start, ns.Name, hub.Name);
+        await using var fromProvider = provider.CreatePartitionReceiver("readers", "1", start, ns.Name, hub.Name);
+        await using var fromNamespaceDefault = ns.CreatePartitionReceiver("1", start, hub.Name);
+        await using var fromNamespace = ns.CreatePartitionReceiver("readers", "1", start, hub.Name);
         await using var fromHubDefault = hub.CreatePartitionReceiver("1", start);
         await using var fromHub = hub.CreatePartitionReceiver("readers", "1", start);
 

@@ -90,7 +90,7 @@ var receivedEvents = await partitionReceiver.ReceiveBatchAsync(10, TimeSpan.From
 
 ### Client factories and connection strings
 
-Management-plane setup (adding namespaces and event hubs) is separate from data-plane operations (sending and receiving events). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the existing connection-string constructors:
+Management-plane setup (adding namespaces and event hubs) is separate from data-plane operations (sending and receiving events). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the connection-string constructors:
 
 ```cs
 var inMemoryProvider = new InMemoryEventHubProvider();
