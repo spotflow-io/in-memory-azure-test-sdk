@@ -39,7 +39,7 @@ public class SecretClientTests
         provider.CreateSecretClient(vault.Name).GetSecret("name", outContentType: null).Value.Value.Should().Be("first");
 
         Action createWithUnknownName = () => provider.CreateSecretClient("non-existent");
-        createWithUnknownName.Should().Throw<InvalidOperationException>();
+        createWithUnknownName.Should().Throw<InvalidOperationException>().WithMessage("Key vault 'non-existent' not found.");
     }
 
     [TestMethod]

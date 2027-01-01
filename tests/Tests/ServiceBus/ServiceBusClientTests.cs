@@ -29,7 +29,7 @@ public class ServiceBusClientTests
         fromProvider.FullyQualifiedNamespace.Should().Be(ns.FullyQualifiedNamespace);
 
         Action createWithUnknownName = () => provider.CreateServiceBusClient("non-existent");
-        createWithUnknownName.Should().Throw<InvalidOperationException>();
+        createWithUnknownName.Should().Throw<InvalidOperationException>().WithMessage("Service bus namespace 'non-existent' not found.");
     }
 
     [TestMethod]
@@ -52,9 +52,12 @@ public class ServiceBusClientTests
         await queueSender.SendMessageAsync(new ServiceBusMessage("third"));
 
         queue.ActiveMessageCount.Should().Be(3);
-        await AssertMessageAsync(queueReceiver, "first");
-        await AssertMessageAsync(providerReceiver, "second");
-        await AssertMessageAsync(namespaceReceiver, "third");
+        var queueMessage = await queueReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (queueMessage?.Body.ToString()).Should().Be("first");
+        var providerMessage = await providerReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (providerMessage?.Body.ToString()).Should().Be("second");
+        var namespaceMessage = await namespaceReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (namespaceMessage?.Body.ToString()).Should().Be("third");
     }
 
     [TestMethod]
@@ -77,15 +80,12 @@ public class ServiceBusClientTests
         fromProvider.EntityPath.Should().Be(first.EntityPath);
         fromNamespace.EntityPath.Should().Be(second.EntityPath);
         fromSubscription.EntityPath.Should().Be(third.EntityPath);
-        await AssertMessageAsync(fromProvider, "order");
-        await AssertMessageAsync(fromNamespace, "order");
-        await AssertMessageAsync(fromSubscription, "order");
-    }
-
-    private static async Task AssertMessageAsync(ServiceBusReceiver receiver, string expected)
-    {
-        var message = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
-        (message?.Body.ToString()).Should().Be(expected);
+        var providerMessage = await fromProvider.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (providerMessage?.Body.ToString()).Should().Be("order");
+        var namespaceMessage = await fromNamespace.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (namespaceMessage?.Body.ToString()).Should().Be("order");
+        var subscriptionMessage = await fromSubscription.ReceiveMessageAsync(TimeSpan.FromSeconds(1));
+        (subscriptionMessage?.Body.ToString()).Should().Be("order");
     }
 
     [TestMethod]

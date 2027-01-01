@@ -112,7 +112,7 @@ await using var receiver = inMemoryProvider.CreateServiceBusReceiver(ns.Name, qu
 await using var fromConnectionString = new InMemoryServiceBusClient(ns.GetConnectionString(), inMemoryProvider);
 ```
 
-For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`. The existing static `From*` factories remain available.
+For topics, use `topic.CreateServiceBusSender()` and `subscription.CreateServiceBusReceiver()`.
 
 ## Fault Injection
 

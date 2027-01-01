@@ -81,9 +81,6 @@ public class InMemoryKeyVaultProvider(string? hostnameSuffix = null, TimeProvide
     /// <summary>
     /// Creates a secret client for the named vault.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The named vault does not exist.
-    /// </exception>
     public InMemorySecretClient CreateSecretClient(string vaultName)
         => GetVault(vaultName).CreateSecretClient();
 

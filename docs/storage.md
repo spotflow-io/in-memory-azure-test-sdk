@@ -103,8 +103,6 @@ var tableClient = inMemoryProvider.CreateTableClient(account.Name, "items");
 var fromConnectionString = new InMemoryBlobContainerClient(account.GetConnectionString(), "test-container", inMemoryProvider);
 ```
 
-The existing static `From*` factories remain available.
-
 ## Fault Injection
 
 Fault injections let you simulate transient and persistent faults in Azure Storage.

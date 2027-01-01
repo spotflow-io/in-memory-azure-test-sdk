@@ -107,7 +107,7 @@ await using var receiver = hub.CreatePartitionReceiver("0", EventPosition.Earlie
 await using var fromConnectionString = new InMemoryEventHubProducerClient(hub.GetConnectionString(), inMemoryProvider);
 ```
 
-Consumer clients and partition receivers default to the `$Default` consumer group unless another group is specified. The existing static `From*` factories remain available.
+Consumer clients and partition receivers default to the `$Default` consumer group unless another group is specified.
 
 ## Fault Injection
 

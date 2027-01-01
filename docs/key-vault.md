@@ -84,7 +84,7 @@ secretClient.SetSecret("secret-name", secretValue);
 
 ### Client factories and connection strings
 
-Management-plane setup (adding vaults) is separate from data-plane operations (setting and getting secrets). After the management-plane state is configured, you can create data-plane clients with the new factory methods on providers and resources, or with the existing URI constructors:
+Management-plane setup (adding vaults) is separate from data-plane operations (setting and getting secrets). After the management-plane state is configured, you can create data-plane clients with the factory methods on providers and resources, or with the existing URI constructors:
 
 ```cs
 var inMemoryProvider = new InMemoryKeyVaultProvider();
@@ -96,8 +96,6 @@ var fromProvider = inMemoryProvider.CreateSecretClient(vault.Name);
 // URI constructors share the same in-memory state.
 var fromUri = new InMemorySecretClient(vault.VaultUri, inMemoryProvider);
 ```
-
-The existing static `From*` factories remain available.
 
 ## Fault Injection
 

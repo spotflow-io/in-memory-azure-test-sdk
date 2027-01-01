@@ -64,8 +64,8 @@ public class StorageProviderTests
         Action createBlobClient = () => provider.CreateBlobServiceClient("non-existent");
         Action createTableClient = () => provider.CreateTableServiceClient("non-existent");
 
-        createBlobClient.Should().Throw<InvalidOperationException>();
-        createTableClient.Should().Throw<InvalidOperationException>();
+        createBlobClient.Should().Throw<InvalidOperationException>().WithMessage("Storage account 'non-existent' not found.");
+        createTableClient.Should().Throw<InvalidOperationException>().WithMessage("Storage account 'non-existent' not found.");
     }
 
     [TestMethod]

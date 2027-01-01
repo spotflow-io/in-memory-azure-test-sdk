@@ -103,15 +103,31 @@ public class InMemoryEventHubProvider(string? hostnameSuffix = null, TimeProvide
         string namespaceName,
         string eventHubName,
         string partitionId,
-        EventPosition startingPosition,
-        string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
-        => GetNamespace(namespaceName).CreatePartitionReceiver(eventHubName, partitionId, startingPosition, consumerGroup);
+        EventPosition startingPosition)
+        => GetNamespace(namespaceName).CreatePartitionReceiver(eventHubName, partitionId, startingPosition);
+
+    /// <summary>
+    /// Creates a receiver that reads from the specified position in an event hub partition for the given consumer group.
+    /// </summary>
+    public InMemoryPartitionReceiver CreatePartitionReceiver(
+        string consumerGroup,
+        string namespaceName,
+        string eventHubName,
+        string partitionId,
+        EventPosition startingPosition)
+        => GetNamespace(namespaceName).CreatePartitionReceiver(consumerGroup, eventHubName, partitionId, startingPosition);
 
     /// <summary>
     /// Creates a consumer for an event hub in the named namespace.
     /// </summary>
-    public InMemoryEventHubConsumerClient CreateConsumerClient(string namespaceName, string eventHubName, string consumerGroup = InMemoryEventHub.DefaultConsumerGroupName)
-        => GetNamespace(namespaceName).CreateConsumerClient(eventHubName, consumerGroup);
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string namespaceName, string eventHubName)
+        => GetNamespace(namespaceName).CreateConsumerClient(eventHubName);
+
+    /// <summary>
+    /// Creates a consumer for the given consumer group of an event hub in the named namespace.
+    /// </summary>
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string consumerGroup, string namespaceName, string eventHubName)
+        => GetNamespace(namespaceName).CreateConsumerClient(consumerGroup, eventHubName);
 
     public IHookRegistration AddHook<TContext>(Func<EventHubHookBuilder, EventHubHook<TContext>> buildHook) where TContext : EventHubHookContext
     {

@@ -71,13 +71,25 @@ public class InMemoryEventHub
     /// <summary>
     /// Creates a receiver that reads from the specified position in a partition of this event hub.
     /// </summary>
-    public InMemoryPartitionReceiver CreatePartitionReceiver(string partitionId, EventPosition startingPosition, string consumerGroup = DefaultConsumerGroupName)
+    public InMemoryPartitionReceiver CreatePartitionReceiver(string partitionId, EventPosition startingPosition)
+        => CreatePartitionReceiver(DefaultConsumerGroupName, partitionId, startingPosition);
+
+    /// <summary>
+    /// Creates a receiver that reads from the specified position in a partition of this event hub for the given consumer group.
+    /// </summary>
+    public InMemoryPartitionReceiver CreatePartitionReceiver(string consumerGroup, string partitionId, EventPosition startingPosition)
         => InMemoryPartitionReceiver.FromEventHub(consumerGroup, partitionId, startingPosition, this);
 
     /// <summary>
     /// Creates a consumer for this event hub.
     /// </summary>
-    public InMemoryEventHubConsumerClient CreateConsumerClient(string consumerGroup = DefaultConsumerGroupName)
+    public InMemoryEventHubConsumerClient CreateConsumerClient()
+        => CreateConsumerClient(DefaultConsumerGroupName);
+
+    /// <summary>
+    /// Creates a consumer for the given consumer group of this event hub.
+    /// </summary>
+    public InMemoryEventHubConsumerClient CreateConsumerClient(string consumerGroup)
         => InMemoryEventHubConsumerClient.FromEventHub(consumerGroup, this);
 
     public override string ToString() => $"{Name} [{Namespace}]";
